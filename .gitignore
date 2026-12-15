@@ -4,9 +4,10 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Local user data & personal workflows (never pushed to public repo)
+# Local user data, personal workflows & local dev docs (never pushed to public repo)
 data/
 local_workflows/
+local_docs/
 *.tmp
 *.bak
 
@@ -18,6 +19,7 @@ probe_*.py
 sync_*.py
 upgrade_*.py
 update_*.py
+make_*.py
 *.bat
 
 # OS & editor junk

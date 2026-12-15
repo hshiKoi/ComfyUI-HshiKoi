@@ -11,4 +11,4 @@ Repository = "https://github.com/hshiKoi/ComfyUI-HshiKoi"
 [tool.comfy]
 PublisherId = "hshikoi"
 DisplayName = "ComfyUI-HshiKoi"
-Icon = "hshi_surface/icon.png"
+Icon = "https://raw.githubusercontent.com/hshiKoi/ComfyUI-HshiKoi/main/hshi_surface/icon.png"

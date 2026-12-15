@@ -1,0 +1,141 @@
+# ComfyUI-HshiKoi · Complete Node Reference Manual (EN / 中文)
+
+All 11 nodes live under the **`HshiKoi`** category in the right-click menu, with **zero external pip dependencies** and 100% compatibility with standard ComfyUI Core sockets.
+
+---
+
+## 1. Hshi LoRA (`HshiLoRALoader`)
+Visual multi-LoRA loader with clean cover gallery, drag reorder, Model/CLIP split strengths, and 3-tier trigger extraction.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `model` / `clip` (in) | Base diffusion model and optional CLIP text encoder. | 输入底模与可选 CLIP（仅需改 UNET 如部分一致性 LoRA 时可不接 CLIP）。 |
+| **Gallery (`Add`)** | Click a card once to add, click again to remove. Right-click any card to sync cover & triggers from Civitai or copy trigger words. | 点一次选中添加，再点一次取消移除；右键任意卡片可单独拉取 C 站封面与触发词；顶栏 `- / 156 / +` 实时缩放卡片尺寸（点中间数字恢复默认 156px）。 |
+| **Row Stepper (`- / +`)** | Adjusts strength from `-5.0` to `+5.0` (supports negative slider LoRAs). | 支持负权重滑块 LoRA；点击行内标签图标可单独拆开 Model / CLIP 强度或编辑本地触发词。 |
+| `trigger_words` (out) | Deduplicated comma-separated triggers from active LoRAs. | 自动合并去重后的触发词，直接连入 `Hshi Prompt` 的 `lora_triggers` 口。 |
+| `summary` (out) | Compact text list of active LoRAs and weights. | 当前启用的 LoRA 权重摘要文本。 |
+
+---
+
+## 2. Hshi Prompt (`HshiPromptComposer`)
+Minimalist 2-or-3-pane prompt editor with resizable dividers, LoRA trigger merging, batch prompt input, and built-in CLIP encoding.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| **Base** (top pane) | Shared master style, quality tags, or fixed prefix. Toggle the mini switch to mute/unmute instantly. | 上框写固定画风/质量词/通用前缀，左侧小开关可一键临时屏蔽。 |
+| **Prompt** (middle pane) | Main scene, subject, or editing instruction. | 主提示词框，上下分隔条可任意拖动调整高度（双击复位）。 |
+| **`+ Neg` button** | Expands or collapses the **Negative** pane (also resizable via its own divider). When empty, automatically emits zeroed negative conditioning for flow-matching models (Krea 2 / FLUX). | 点击 `Prompt` 栏右上角 `+ Neg` 一键展开/收起负向词框（同样支持拖动调高）；留空时自动输出零化负面条件，填写后自动走真实 CLIP 编码。 |
+| **Right-Click Menu** | Controls `Include LoRA Triggers`, `Clean Punctuation`, `Separator` (Comma / New Line / Space), and `Trigger Position` (After Base / Start / End). | 右键节点设置分隔符、触发词插入位置与标点清理，保持节点表面绝对干净。 |
+| `lora_triggers` / `scene_input` / `negative_input` | Optional external string inputs (e.g., from `Hshi LoRA` or `Hshi Batch`). | 可选接入 LoRA 触发词、批量文本或外部负向提示词。 |
+| `prompt` / `negative_text` / `positive` / `negative` (out) | Final merged strings and optional CLIP-encoded `CONDITIONING`. | 接 `clip` 时一步输出正负 `CONDITIONING`；不接 `clip` 时作为纯文本拼接器（如接给 `TextEncodeQwenImageEdit`）。 |
+
+---
+
+## 3. Hshi Canvas (`HshiCanvasSize`)
+All-in-one resolution calculator, reference image scaler, and multi-architecture empty latent generator.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `aspect_ratio` | Preset ratios (`2:3`, `3:4`, `9:16`, `1:1`, etc.) or `from_image` to inherit the connected image's exact ratio. | 文生图选比例预设；修图选 `from_image` 自动继承原图比例。 |
+| `megapixels` | Target pixel budget in millions (`1.0` ≈ 1024×1024). Set `0.0` with `from_image` to keep original dimensions. | 百万像素控制；修图选 `from_image` 且设为 `0.0` 即保持原图原尺寸（自动按倍数对齐）。 |
+| `batch_size` | Number of latent frames per generation. | 单次生成张数。 |
+| `latent_type` | `standard (8x)` (SD / Anima / Krea 2), `16ch (8x)` (FLUX.1 / Qwen 16ch), `flux2 (16x)` (FLUX.2 / Klein 128ch). | 自动生成对应模型架构的空 Latent，替代官方多个空潜空间节点。 |
+| `align_to` | Rounds width & height to a clean multiple (default `32`). | 宽高对齐步长，默认 `32` 防各类模型尺寸报错。 |
+| `image` (in, optional) | Reference image for `from_image` sizing and high-quality Lanczos resizing. | 修图时接入原图，同步输出缩放后 `image` 与匹配的空 `latent`。 |
+
+---
+
+## 4. Hshi Scale (`HshiLatentUpscale`)
+Unified latent & pixel upscaler supporting 4D/5D latents and one-step VAE encoding.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `mode` / `value` | `scale_by` (e.g. `1.5`, `2.0` multiplier) or `megapixels` (target MP). | 按倍率放大或直接指定目标百万像素。 |
+| `method` | `bislerp` (best for pure latent upscale), `bicubic` / `lanczos` (best for pixel upscale). | 潜空间二采首选 `bislerp`；像素空间放大首选 `bicubic` 或 `lanczos`。 |
+| `align_to` | Ensures output width/height is cleanly aligned (default `32`). | 自动按 32px 对齐并适配 8× / 16× VAE 步长。 |
+| `samples` / `image` / `vae` (in) | Connect `samples` for pure latent upscale; connect `image` + `vae` for pixel upscale + automatic VAE encode in one node. | 只接 `samples` 走纯潜空间放大；接 `image` + `vae` 一步完成像素放大与编码（替代 `ImageScaleBy + VAEEncode`）。 |
+
+---
+
+## 5. Hshi Finish (`HshiFinishGrade`)
+Skin-safe, pure-PyTorch GPU/CPU post-processing with noise-free 64px color-lock statistics.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `denoise` | Edge-preserving luminance-guided denoise (`0.0` = off; `0.08–0.16` removes hires micro-noise without waxy skin). | 保边降噪，消除二采颗粒感且不磨皮。 |
+| `clarity` | Mid-frequency local micro-contrast in pure Y-luminance (`0.0` = off; `0.04–0.12` subtle pop). | 纯亮度通道微反差，绝不拉偏肤色饱和度。 |
+| `sharpen` | Halo-safe fine detail crisping in pure Y-luminance (`0.12–0.25` recommended). | 无白边纯亮度锐化，增强发丝与布料纹理。 |
+| `color_match` | Blend strength for color locking against `reference_image` (`0.0` = off; `0.4–0.85` recommended). | 向参考图锁色的强度，防止二采或修图偏色。 |
+| `color_mode` | `oklab` (default, perceptually orthogonal & skin-safe) or `mkl` (spectrally bounded linear transfer). | 默认 `oklab` 对暗场人像冷白肌最稳；`mkl` 也已加 64px 降噪代理与特征值钳位，绝不发红。 |
+| `detail_blend` | Re-blends a fraction of the pre-finish input image (`0.20–0.30` preserves ultra-fine raw texture). | 原图细节回混比例，替代额外 `ImageBlend` 节点。 |
+| `reference_image` (in) | Anchor image for color locking (usually Base Pass or original input image). | 色彩锚点参考图（一般连一采基础图或修图原图）。 |
+
+---
+
+## 6. Hshi Compare (`HshiImageCompare`)
+Zero-frame native LiteGraph canvas A/B comparer with 60/120Hz cached blitting and persistent images across tab switches.
+
+| Action / Mode | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| **Hover / Drag** | Move pointer over image to slide the 1px hairline; click once to lock/unlock position, or drag smoothly anytime. | 鼠标滑过即看 1px 极细线对比，单击锁定/解锁，按住拖动丝滑微调；切换工作流标签页永不丢图。 |
+| **Right-Click Menu** | Switch between `Slide`, `Hold` (press and hold to peek B), `Split` (side-by-side), and `Swap A / B`. | 右键切换滑动 / 按住瞬切 / 左右并排 / 互换 A-B。 |
+
+---
+
+## 7. Hshi Save (`HshiSaveMedia`)
+Native-clean image saver with formula paths, multi-format output, and 3-tier metadata privacy.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `filename_prefix` | Supports subfolder `/` and dynamic tokens: `%date:yyyy-MM-dd%`, `%time:HHmmss%`, `%width%`, `%height%`, `%format%`. | 支持 `/` 自动建日期子文件夹和变量命名。 |
+| `format` | `PNG`, `WEBP`, `WEBP_LOSSLESS`, `JPEG`. | 存档选 `PNG` / `WEBP_LOSSLESS`，发布选 `WEBP` / `JPEG`。 |
+| `quality` | Compression quality for `WEBP` / `JPEG` (`1–100`). | 有损格式画质（推荐 `92–95`）。 |
+| `metadata` | `workflow` (full ComfyUI graph), `prompt_only` (text prompt only), `none` (100% clean, zero metadata). | 三档隐私模式：完整工作流 / 仅提示词 / 纯净无元数据（发图防泄密）。 |
+
+---
+
+## 8. Hshi Groups (`HshiGroupSwitch`)
+Capsule canvas group controller for enabling/muting/bypassing groups and navigating large workflows.
+
+| Control | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| **Master Switch** | Toggles all visible groups ON/OFF at once. | 顶栏总开关，一键全开或全关。 |
+| **`Mute` / `Bypass`** | Sets whether OFF groups are Muted (mode 2) or Bypassed (mode 4). | 切换关闭模式为静音（完全阻断）或忽略（透传）。 |
+| **`Multi` / `Single`** | `Single` enforces exclusive selection — ideal when choosing 1 of 3 upscaler groups. | 开启 `Single` 即单选互斥，点开一个放大组自动关掉其他放大组，防止浪费显存。 |
+| **Filter Funnel** | Filter groups by keywords (`Upscale, Refine`) or exclusions (`!Controls`). | 标题过滤，`!Controls` 可隐藏控制组本身。 |
+| **Right Arrow** | Smoothly pans the canvas to center on that group. | 点击胶囊右侧箭头瞬间定位画布到该分组。 |
+
+---
+
+## 9. Hshi Seed (`HshiSeed`)
+Compact seed controller that preserves ComfyUI native caching when fixed.
+
+| Control | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `seed` | `-1` randomizes every run; any `>= 0` integer stays fixed and fully cached. | `-1` 每次随机；非负整数固定且完整保留原生缓存。 |
+| **`Random` / `Fixed` / `Last`** | One-click randomize (`-1`), roll a new fixed seed, or lock the last generated seed. | 一键切换每次随机、抽取新固定种、或锁定刚才出图那张的种子。 |
+
+---
+
+## 10. Hshi Batch (`HshiBatchLoader`)
+Dual-channel batch engine for image folders and massive `.txt` prompt lists (10,000+ lines) with seamless single-image passthrough.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `batch_images` | `false`: passes `fallback_image` (`LoadImage`) straight through. `true`: iterates images in `image_path`. | 关 = 直通单图（不用拔线）；开 = 批量读取文件夹图片。 |
+| `image_path` | Folder path containing images (Windows `"Copy as path"` quotes are stripped automatically). | 图片文件夹路径，支持直接粘贴 Windows 复制路径自带的双引号。 |
+| `batch_text` | `false`: passes `fallback_text` through. `true`: loads prompts according to `text_mode`. | 文本批量总开关。 |
+| `text_mode` | `one_line` (1 line per run from a `.txt` file — supports 10,000+ lines), `one_file` (1 whole `.txt` document per run from a folder), `match_image_txt` (sidecar `.txt` matching current batch image). | `one_line` 一行一条提示词（彻底取代 AutoHotkey）；`one_file` 每次读整篇文档；`match_image_txt` 读当前图片同名标签。 |
+| `text_path` | Path to a `.txt` file (`one_line`) or a folder of `.txt` files (`one_file`). | 文本文件或文本文件夹路径。 |
+| `index` | Current 0-based cursor; set `control_after_generate` to `increment` and queue `N` runs in ComfyUI. | 起始序号，生成后控制选 `increment`，在 ComfyUI 运行数填 200 即可自动跑完 200 张/200 行；底部 `Reset` 一键归零。 |
+| `sort` | `name_asc` (natural numeric sort: `2.png` before `10.png`), `name_desc`, `mtime_desc`. | 默认自然数字排序，不乱序。 |
+
+---
+
+## 11. Hshi VRAM (`HshiVRAMGuard`)
+Smart threshold-aware VRAM guard that prevents OOM without causing slow reload loops.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `policy` | `auto_threshold` (only unloads models when free VRAM drops below threshold), `cache_only`, `unload_models`, `deep_clean`. | 默认 `auto_threshold`：显存健康时不乱卸载模型，连续采样更快；显存告急时自动释放防爆显存。 |
+| `min_free_gb` | Free VRAM threshold in GB for `auto_threshold` (default `4.0`). | 触发自动清理的剩余显存警戒线（GB）。 |

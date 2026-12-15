@@ -1,0 +1,89 @@
+<div align="center">
+
+# ComfyUI-HshiKoi
+
+**Minimalist, zero-dependency studio node suite for ComfyUI.**
+Clean native UI · Zero `pip` bloat · 11 focused nodes that replace heavy multi-pack stacks.
+
+<p>
+  <a href="https://github.com/hshiKoi"><img src="https://img.shields.io/badge/GitHub-hshiKoi-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" /></a>
+  <a href="https://huggingface.co/hshiKoi"><img src="https://img.shields.io/badge/Hugging_Face-hshiKoi-181717?style=for-the-badge&logo=huggingface&logoColor=FFD21E" alt="Hugging Face" /></a>
+  <a href="https://civitai.red/user/HshiKoi"><img src="https://img.shields.io/badge/Civitai-HshiKoi-181717?style=for-the-badge&logo=c&logoColor=38BDF8" alt="Civitai" /></a>
+  <a href="https://www.modelscope.cn/profile/hshiKoi"><img src="https://img.shields.io/badge/ModelScope-hshiKoi-181717?style=for-the-badge&logo=alibabacloud&logoColor=818CF8" alt="ModelScope" /></a>
+</p>
+<p>
+  <a href="https://www.patreon.com/cw/hshiKoi"><img src="https://img.shields.io/badge/Patreon-Support_HshiKoi-FF424D?style=for-the-badge&logo=patreon&logoColor=white" alt="Patreon" /></a>
+  <a href="https://ko-fi.com/hshikoi"><img src="https://img.shields.io/badge/Ko--fi-Buy_a_Coffee-29ABE0?style=for-the-badge&logo=kofi&logoColor=white" alt="Ko-fi" /></a>
+</p>
+
+</div>
+
+---
+
+## Philosophy
+
+- **Zero External Dependencies** — Runs strictly on ComfyUI's built-in PyTorch, NumPy, Pillow, and aiohttp stack. Clone, restart, and start creating with zero `pip` conflicts.
+- **Native Theme Sync** — Every custom panel automatically inherits ComfyUI's active CSS variables across dark, light, and custom skins.
+- **Universal Compatibility** — Uses 100% standard ComfyUI sockets (`MODEL`, `CLIP`, `VAE`, `CONDITIONING`, `LATENT`, `IMAGE`, `STRING`, `INT`, `*`). Works seamlessly with SD, SDXL, FLUX, flow-matching, and modern diffusion pipelines.
+
+---
+
+## Nodes Overview (11 Nodes · `HshiKoi` Category)
+
+| Display Name | Internal Class | Highlights |
+| :--- | :--- | :--- |
+| **Hshi LoRA** | `HshiLoRALoader` | Borderless visual cover gallery, click-to-toggle selection, live card size zoom (`- / 156 / +`), right-click Civitai cover & trigger sync, drag reorder, `-5..+5` strength, split Model/CLIP weights, 3-tier trigger extraction, and missing-file Soft Skip. |
+| **Hshi Prompt** | `HshiPromptComposer` | Clean resizable 2-or-3-pane editor (`Base` + `Prompt` + toggleable `Negative`), LoRA trigger injection, batch text input, and built-in CLIP encoding with automatic zero-out fallback. |
+| **Hshi Canvas** | `HshiCanvasSize` | All-in-one aspect ratio / megapixel / `from_image` scaler and multi-architecture empty latent builder (`standard 8x`, `16ch 8x`, `flux2 16x`). |
+| **Hshi Scale** | `HshiLatentUpscale` | Alignment-safe latent (`4D/5D`, auto `8x/16x`, `bislerp`) and pixel upscaler with optional one-step VAE encoding. |
+| **Hshi Finish** | `HshiFinishGrade` | Pure-PyTorch GPU/CPU post-processing: edge-preserving guided denoise, chroma-neutral Y-channel clarity & sharpen, original detail re-blend, and skin-safe bounded `OKLab` / `MKL` color lock. |
+| **Hshi Compare** | `HshiImageCompare` | Pure LiteGraph canvas A/B comparer (zero HTML frame, cached 60/120Hz blitting, persistent across workflow tab switches). Hover 1px hairline slide, click to lock, right-click for Hold / Split / Swap. |
+| **Hshi Save** | `HshiSaveMedia` | Native-clean image saver with `%date:yyyy-MM-dd%` formula paths, `PNG` / `WEBP` / `WEBP_LOSSLESS` / `JPEG` output, and 3-tier metadata privacy (`workflow` / `prompt_only` / `none`). |
+| **Hshi Groups** | `HshiGroupSwitch` | Capsule group controller supporting Mute / Bypass, exclusive Single-Select mode, include/exclude filters (`!Controls`), master toggle, and one-click canvas focus. |
+| **Hshi Seed** | `HshiSeed` | Compact seed bar with one-click Random (`-1`), New Fixed, and Last-Seed lock without breaking native caching. |
+| **Hshi Batch** | `HshiBatchLoader` | Dual-channel batch engine for natural-sorted image folders and massive `.txt` prompt lists (10,000+ lines, `one_line` / `one_file` / `match_image_txt`) with seamless single-image passthrough. |
+| **Hshi VRAM** | `HshiVRAMGuard` | Threshold-aware VRAM guard (`auto_threshold`, `cache_only`, `unload_models`, `deep_clean`) that avoids unnecessary model reloads. |
+
+> For detailed parameter documentation (EN / 中文), see **[NODE_GUIDE.md](./NODE_GUIDE.md)**.
+
+---
+
+## Included Example Workflows (`Hshi_Workflows/`)
+
+All bundled workflows require **only ComfyUI Core + ComfyUI-HshiKoi**:
+
+- **`Hshi_Workflows/Hshi_Starter_Showcase.json`** — Universal **Txt2Img + Img2Img** starter workflow demonstrating all 11 HshiKoi nodes with `Hshi Groups` exclusive switching.
+- **`Hshi_Workflows/Hshi_Krea2.json`** — Dual-pass Base + Latent Hires workflow with `OKLab` color-locked finishing.
+- **`Hshi_Workflows/Hshi_Anima.json`** — Base + Pixel-Latent Hires workflow with optional batch `.txt` prompt testing.
+
+---
+
+## Installation
+
+### Git Clone (Recommended)
+```bash
+cd ComfyUI/custom_nodes
+git clone [https://github.com/hshiKoi/ComfyUI-HshiKoi.git](https://github.com/hshiKoi/ComfyUI-HshiKoi.git)
+```
+Restart ComfyUI. No extra `pip` packages required.
+
+---
+
+## Support & Community
+
+If **ComfyUI-HshiKoi** streamlines your workflow, consider starring the repository or supporting future open-source releases:
+
+- **Models & Releases**: [GitHub](https://github.com/hshiKoi) · [Hugging Face](https://huggingface.co/hshiKoi) · [Civitai](https://civitai.red/user/HshiKoi) · [ModelScope](https://www.modelscope.cn/profile/hshiKoi)
+- **Support the Creator**: [Patreon](https://www.patreon.com/cw/hshiKoi) · [Ko-fi](https://ko-fi.com/hshikoi)
+
+---
+
+## 简体中文简介
+
+**ComfyUI-HshiKoi** 是一套极简、零外部依赖的 ComfyUI 全能通用节点套件，仅需 ComfyUI 原生环境克隆重启即用。共包含 11 个高实用节点（右键 `HshiKoi` 菜单），完整参数说明请参阅 [NODE_GUIDE.md](./NODE_GUIDE.md)，开箱即用的示例工作流位于 `Hshi_Workflows/` 目录。
+
+---
+
+## License
+
+GNU General Public License v3.0 (GPL-3.0) © 2026 [HshiKoi](https://github.com/hshiKoi)

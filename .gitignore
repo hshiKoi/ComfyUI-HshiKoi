@@ -1,0 +1,28 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local user data & personal workflows (never pushed to public repo)
+data/
+local_workflows/
+*.tmp
+*.bak
+
+# One-off local helper & verification scripts
+verify_*.py
+migrate_*.py
+patch_*.py
+probe_*.py
+sync_*.py
+upgrade_*.py
+update_*.py
+*.bat
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

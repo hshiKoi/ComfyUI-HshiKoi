@@ -1,0 +1,2 @@
+# Zero external pip dependencies.
+# Uses ComfyUI's built-in PyTorch, NumPy, Pillow, and aiohttp runtime.

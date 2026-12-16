@@ -36,6 +36,7 @@ _SD_PATH_RING: Deque[Tuple[Tuple[int, int, str, str], str]] = collections.deque(
 # Avoids WeakKeyDictionary because torch.Tensor.__eq__ raises RuntimeError on bool().
 _COND_TEXT_BY_ID: Dict[int, Tuple[Any, str]] = {}
 _COND_TEXT_FALLBACK: Deque[Tuple[int, str]] = collections.deque(maxlen=64)
+_NOISE_SEED_BY_ID: Dict[int, Tuple[Any, int]] = {}
 
 # Bounded LRU stores for prompt_id multi-pass events & cached subgraph lineage
 _MAX_PROMPTS = 32
@@ -371,6 +372,39 @@ def _clone_lineage_dict(src: Any) -> Optional[Dict[str, Any]]:
     }
 
 
+def _remember_noise_seed(noise: Any, seed_val: int) -> None:
+    if noise is None:
+        return
+    with _LOCK:
+        _TLS.last_noise_seed = int(seed_val)
+        tid = id(noise)
+        try:
+            def _cleanup(dead_ref: Any, _tid: int = tid) -> None:
+                try:
+                    with _LOCK:
+                        cur = _NOISE_SEED_BY_ID.get(_tid)
+                        if cur is not None and cur[0] is dead_ref:
+                            _NOISE_SEED_BY_ID.pop(_tid, None)
+                except Exception:
+                    pass
+
+            _NOISE_SEED_BY_ID[tid] = (weakref.ref(noise, _cleanup), int(seed_val))
+        except TypeError:
+            pass
+
+
+def _lookup_noise_seed(noise: Any) -> Optional[int]:
+    with _LOCK:
+        if noise is not None:
+            entry = _NOISE_SEED_BY_ID.get(id(noise))
+            if entry is not None and entry[0]() is noise:
+                return entry[1]
+        fallback = getattr(_TLS, "last_noise_seed", None)
+        if isinstance(fallback, int) and fallback >= 0:
+            return fallback
+    return None
+
+
 def _record_sampling_event(event: Dict[str, Any]) -> None:
     pid = _get_active_prompt_id()
     with _LOCK:
@@ -573,6 +607,24 @@ def install_meta_hooks() -> bool:
             wrapped_enc._hshi_wrapped = True  # type: ignore[attr-defined]
             clip_cls.encode_from_tokens = wrapped_enc
 
+    # 3.65 comfy.sample.prepare_noise (captures runtime seed across all samplers)
+    if hasattr(comfy.sample, "prepare_noise") and not getattr(
+        comfy.sample.prepare_noise, "_hshi_wrapped", False
+    ):
+        orig_prepare_noise = comfy.sample.prepare_noise
+
+        def wrapped_prepare_noise(latent_image: Any, seed: Any, *args: Any, **kwargs: Any) -> Any:
+            noise = orig_prepare_noise(latent_image, seed, *args, **kwargs)
+            try:
+                if seed is not None:
+                    _remember_noise_seed(noise, int(seed))
+            except Exception:
+                pass
+            return noise
+
+        wrapped_prepare_noise._hshi_wrapped = True  # type: ignore[attr-defined]
+        comfy.sample.prepare_noise = wrapped_prepare_noise
+
     # 3.7 comfy.sample.sample & comfy.sample.sample_custom
     if hasattr(comfy.sample, "sample") and not getattr(comfy.sample.sample, "_hshi_wrapped", False):
         orig_sample = comfy.sample.sample
@@ -598,6 +650,8 @@ def install_meta_hooks() -> bool:
                     "loras": [],
                 }
                 seed_val = kwargs.get("seed", args[8] if len(args) > 8 else None)
+                if seed_val is None:
+                    seed_val = _lookup_noise_seed(noise)
                 eff_denoise = float(denoise) if denoise is not None else 1.0
                 s_step = kwargs.get("start_step")
                 l_step = kwargs.get("last_step")
@@ -658,6 +712,8 @@ def install_meta_hooks() -> bool:
                 seed_val = kwargs.get("seed")
                 if seed_val is None:
                     seed_val = getattr(noise, "seed", None)
+                if seed_val is None:
+                    seed_val = _lookup_noise_seed(noise)
                 sampler_str = ""
                 if sampler is not None:
                     for attr in ("sampler_name", "name"):

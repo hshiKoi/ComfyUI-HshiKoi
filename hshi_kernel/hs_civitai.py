@@ -59,6 +59,82 @@ def _save_hash_cache_unlocked() -> None:
         pass
 
 
+_HEX_HASH_RE = re.compile(r"^[0-9a-fA-F]{10,64}$")
+
+
+def _extract_sidecar_hash(path: Path) -> Tuple[str, str]:
+    """Fast-read AutoV2 (10-char) or full SHA256 (64-char) from common sidecar files."""
+    base = path.with_suffix("")
+    json_candidates = (
+        Path(f"{base}.civitai.info"),
+        Path(f"{base}.metadata.json"),
+        Path(f"{base}.cm-info.json"),
+    )
+    for sp in json_candidates:
+        if not sp.is_file():
+            continue
+        try:
+            data = json.loads(sp.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+        if not isinstance(data, dict):
+            continue
+
+        # Direct keys (LoRA Manager / custom sidecars)
+        for k in ("sha256", "SHA256"):
+            v = data.get(k)
+            if isinstance(v, str) and len(v.strip()) == 64 and _HEX_HASH_RE.match(v.strip()):
+                full = v.strip().upper()
+                return full[:10].lower(), full
+
+        # Civitai version JSON (top-level or nested under civitai/files)
+        containers: List[Dict[str, Any]] = [data]
+        if isinstance(data.get("civitai"), dict):
+            containers.append(data["civitai"])
+
+        for obj in containers:
+            files = obj.get("files")
+            if isinstance(files, list):
+                for fobj in files:
+                    if not isinstance(fobj, dict):
+                        continue
+                    hashes = fobj.get("hashes")
+                    if not isinstance(hashes, dict):
+                        continue
+                    sha = hashes.get("SHA256") or hashes.get("sha256")
+                    if isinstance(sha, str) and len(sha.strip()) == 64 and _HEX_HASH_RE.match(sha.strip()):
+                        full = sha.strip().upper()
+                        return full[:10].lower(), full
+                    av2 = hashes.get("AutoV2") or hashes.get("autov2")
+                    if isinstance(av2, str) and len(av2.strip()) >= 10 and _HEX_HASH_RE.match(av2.strip()):
+                        return av2.strip()[:10].lower(), ""
+
+            hashes = obj.get("hashes")
+            if isinstance(hashes, dict):
+                sha = hashes.get("SHA256") or hashes.get("sha256")
+                if isinstance(sha, str) and len(sha.strip()) == 64 and _HEX_HASH_RE.match(sha.strip()):
+                    full = sha.strip().upper()
+                    return full[:10].lower(), full
+                av2 = hashes.get("AutoV2") or hashes.get("autov2")
+                if isinstance(av2, str) and len(av2.strip()) >= 10 and _HEX_HASH_RE.match(av2.strip()):
+                    return av2.strip()[:10].lower(), ""
+
+    for sp in (Path(f"{base}.sha256"), Path(f"{path}.sha256")):
+        if not sp.is_file():
+            continue
+        try:
+            raw = sp.read_text(encoding="utf-8", errors="ignore").strip()
+            token = raw.split()[0] if raw else ""
+            if _HEX_HASH_RE.match(token):
+                if len(token) == 64:
+                    return token[:10].lower(), token.upper()
+                return token[:10].lower(), ""
+        except Exception:
+            continue
+
+    return "", ""
+
+
 def compute_file_sha256(path: Path) -> str:
     """Stream-compute uppercase SHA256 hash with persistent stat-keyed disk cache."""
     st = path.stat()
@@ -71,13 +147,17 @@ def compute_file_sha256(path: Path) -> str:
             and cached.get("size") == st.st_size
             and cached.get("mtime_ns") == st.st_mtime_ns
             and isinstance(cached.get("sha256"), str)
+            and len(cached["sha256"]) == 64
         ):
             return cached["sha256"]
+
+    if st.st_size >= 512 * 1024 * 1024:
+        print(f"[HshiKoi] Computing SHA256 (one-time cache): {path.name} ...")
 
     hasher = hashlib.sha256()
     with path.open("rb") as fh:
         while True:
-            chunk = fh.read(4 * 1024 * 1024)
+            chunk = fh.read(8 * 1024 * 1024)
             if not chunk:
                 break
             hasher.update(chunk)
@@ -88,9 +168,54 @@ def compute_file_sha256(path: Path) -> str:
             "size": st.st_size,
             "mtime_ns": st.st_mtime_ns,
             "sha256": digest,
+            "autov2": digest[:10].lower(),
         }
         _save_hash_cache_unlocked()
     return digest
+
+
+def resolve_autov2_hash(path: Path, compute_if_missing: bool = True) -> str:
+    """Resolve 10-char lowercase Civitai AutoV2 hash (cache -> sidecar -> 8MB stream)."""
+    try:
+        if not path or not path.is_file():
+            return ""
+        st = path.stat()
+        key = str(path.resolve())
+    except OSError:
+        return ""
+
+    with _HASH_LOCK:
+        _load_hash_cache_unlocked()
+        cached = _HASH_CACHE.get(key)
+        if cached and cached.get("size") == st.st_size and cached.get("mtime_ns") == st.st_mtime_ns:
+            av2 = cached.get("autov2")
+            if isinstance(av2, str) and len(av2) == 10:
+                return av2.lower()
+            sha = cached.get("sha256")
+            if isinstance(sha, str) and len(sha) >= 10:
+                return sha[:10].lower()
+
+    av2_side, sha_side = _extract_sidecar_hash(path)
+    if av2_side:
+        with _HASH_LOCK:
+            entry: Dict[str, Any] = {
+                "size": st.st_size,
+                "mtime_ns": st.st_mtime_ns,
+                "autov2": av2_side,
+            }
+            if sha_side:
+                entry["sha256"] = sha_side
+            _HASH_CACHE[key] = entry
+            _save_hash_cache_unlocked()
+        return av2_side
+
+    if not compute_if_missing:
+        return ""
+
+    try:
+        return compute_file_sha256(path)[:10].lower()
+    except OSError:
+        return ""
 
 
 def strip_html_summary(raw_html: Any, max_len: int = 500) -> str:

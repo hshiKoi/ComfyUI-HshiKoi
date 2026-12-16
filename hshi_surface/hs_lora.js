@@ -29,7 +29,7 @@ function loadPrefs() {
     return {
       aspect: ASPECT_MAP[parsed?.aspect] ? parsed.aspect : defaults.aspect,
       cardWidth: Number.isFinite(Number(parsed?.cardWidth))
-        ? Math.max(110, Math.min(260, Number(parsed.cardWidth)))
+        ? Math.max(105, Math.min(320, Number(parsed.cardWidth)))
         : defaults.cardWidth,
       fit: parsed?.fit === "contain" ? "contain" : "cover",
     };
@@ -81,6 +81,9 @@ function applyPrefsToOverlay(el) {
   el.style.setProperty("--hk-card-aspect", ASPECT_MAP[uiPrefs.aspect] || "3 / 4");
   el.style.setProperty("--hk-card-min-w", `${uiPrefs.cardWidth}px`);
   el.style.setProperty("--hk-card-fit", uiPrefs.fit);
+  if (typeof el._hkSyncGridCols === "function") {
+    el._hkSyncGridCols();
+  }
 }
 
 function syncAllOpenOverlays() {
@@ -588,41 +591,32 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
 
   const sizeCtrl = document.createElement("div");
   sizeCtrl.className = "hk-size-ctrl";
-  sizeCtrl.title = "Cover card width (click value to reset to 156px)";
+  sizeCtrl.title = "Cover grid density (click value to reset)";
 
   const sizeDown = document.createElement("button");
   sizeDown.type = "button";
   sizeDown.className = "hk-size-btn";
   sizeDown.textContent = "-";
-  sizeDown.title = "Smaller covers";
+  sizeDown.title = "Smaller covers (more columns)";
 
   const sizeVal = document.createElement("button");
   sizeVal.type = "button";
   sizeVal.className = "hk-size-val";
-  sizeVal.textContent = String(uiPrefs.cardWidth);
-  sizeVal.title = "Click to reset cover size to default (156px)";
+  sizeVal.textContent = "5 col";
+  sizeVal.title = "Click to reset cover grid to default";
 
   const sizeUp = document.createElement("button");
   sizeUp.type = "button";
   sizeUp.className = "hk-size-btn";
   sizeUp.textContent = "+";
-  sizeUp.title = "Larger covers";
+  sizeUp.title = "Larger covers (fewer columns)";
 
-  const applyCardWidth = (nextW) => {
-    const clamped = Math.max(110, Math.min(260, Math.round(nextW)));
-    uiPrefs.cardWidth = clamped;
-    sizeVal.textContent = String(clamped);
-    savePrefs();
-    syncComfySetting("HshiKoi.LoRA.CardWidth", clamped);
-    syncAllOpenOverlays();
-  };
+  let stepGridCols = () => {};
+  let resetGridCols = () => {};
 
-  sizeDown.addEventListener("click", () => applyCardWidth(uiPrefs.cardWidth - 16));
-  sizeUp.addEventListener("click", () => applyCardWidth(uiPrefs.cardWidth + 16));
-  sizeVal.addEventListener("click", () => {
-    applyCardWidth(156);
-    showToast("Cover size reset to default (156px)");
-  });
+  sizeDown.addEventListener("click", () => stepGridCols(1));
+  sizeUp.addEventListener("click", () => stepGridCols(-1));
+  sizeVal.addEventListener("click", () => resetGridCols());
 
   sizeCtrl.append(sizeDown, sizeVal, sizeUp);
   headerRight.append(batchBtn, sizeCtrl, aspectSeg, closeBtn);
@@ -679,6 +673,94 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
 
   const grid = document.createElement("div");
   grid.className = "hk-grid";
+
+  const GRID_GAP = 4;
+  const MIN_CARD_W = 105;
+  const MAX_CARD_W = 320;
+  let currentCols = 5;
+  let lastContainerW = 0;
+
+  const measureGridWidth = () => {
+    if (grid.clientWidth > 0) return grid.clientWidth;
+    if (gridScroll.clientWidth > 20) return gridScroll.clientWidth - 20;
+    return 860;
+  };
+
+  const getColBounds = (w) => {
+    const minCols = Math.max(2, Math.ceil((w + GRID_GAP) / (MAX_CARD_W + GRID_GAP)));
+    const maxCols = Math.max(minCols, Math.floor((w + GRID_GAP) / (MIN_CARD_W + GRID_GAP)));
+    return { minCols, maxCols };
+  };
+
+  const colsFromTargetWidth = (w, targetW) => {
+    const { minCols, maxCols } = getColBounds(w);
+    const raw = Math.floor((w + GRID_GAP) / (Math.max(MIN_CARD_W, targetW) + GRID_GAP));
+    return Math.max(minCols, Math.min(maxCols, raw));
+  };
+
+  const applyCols = (cols, persist) => {
+    const w = measureGridWidth();
+    const { minCols, maxCols } = getColBounds(w);
+    const clamped = Math.max(minCols, Math.min(maxCols, cols));
+    currentCols = clamped;
+    grid.dataset.cols = String(clamped);
+    grid.style.setProperty("--hk-grid-cols", String(clamped));
+    const actualW = Math.floor((w - (clamped - 1) * GRID_GAP) / clamped);
+    sizeVal.textContent = `${clamped} col`;
+    sizeVal.title = `${clamped} columns (${actualW}px) · Click to reset to default`;
+    sizeDown.disabled = clamped >= maxCols;
+    sizeUp.disabled = clamped <= minCols;
+    if (persist) {
+      const savedW = Math.max(MIN_CARD_W, Math.min(MAX_CARD_W, actualW));
+      uiPrefs.cardWidth = savedW;
+      savePrefs();
+      syncComfySetting("HshiKoi.LoRA.CardWidth", savedW);
+      const selfOverlay = grid.closest(".hk-overlay");
+      document.querySelectorAll(".hk-overlay").forEach((el) => {
+        if (el !== selfOverlay) applyPrefsToOverlay(el);
+      });
+    }
+  };
+
+  const syncGridCols = () => {
+    applyCols(colsFromTargetWidth(measureGridWidth(), uiPrefs.cardWidth), false);
+  };
+
+  stepGridCols = (delta) => {
+    applyCols(currentCols + delta, true);
+  };
+
+  resetGridCols = () => {
+    uiPrefs.cardWidth = 156;
+    savePrefs();
+    syncComfySetting("HshiKoi.LoRA.CardWidth", 156);
+    syncGridCols();
+    showToast(`Cover grid reset to default (${currentCols} col)`);
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      if (!gridScroll.isConnected) {
+        ro.disconnect();
+        return;
+      }
+      const nextW = gridScroll.offsetWidth;
+      if (nextW > 0 && Math.abs(nextW - lastContainerW) > 6) {
+        lastContainerW = nextW;
+        const ov = grid.closest(".hk-overlay");
+        if (ov) ov._hkSyncGridCols = syncGridCols;
+        syncGridCols();
+      }
+    });
+    ro.observe(gridScroll);
+  }
+
+  requestAnimationFrame(() => {
+    lastContainerW = gridScroll.offsetWidth;
+    const ov = grid.closest(".hk-overlay");
+    if (ov) ov._hkSyncGridCols = syncGridCols;
+    syncGridCols();
+  });
 
   const loadMoreWrap = document.createElement("div");
   loadMoreWrap.className = "hk-load-more";
@@ -1733,12 +1815,12 @@ app.registerExtension({
       name: "Card Width (px)",
       tooltip: "Minimum card width in pixels for the LoRA gallery grid.",
       type: "slider",
-      attrs: { min: 110, max: 260, step: 10 },
+      attrs: { min: 105, max: 320, step: 5 },
       defaultValue: uiPrefs.cardWidth,
       onChange: (val) => {
         const num = Number(val);
         if (Number.isFinite(num)) {
-          uiPrefs.cardWidth = Math.max(110, Math.min(260, num));
+          uiPrefs.cardWidth = Math.max(105, Math.min(320, num));
           savePrefs();
           syncAllOpenOverlays();
         }

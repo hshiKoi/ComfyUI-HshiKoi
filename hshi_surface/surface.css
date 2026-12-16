@@ -802,6 +802,21 @@
   gap: 4px;
 }
 
+.hk-grid[data-cols] {
+  grid-template-columns: repeat(var(--hk-grid-cols), minmax(0, 1fr));
+}
+
+.hk-size-val {
+  min-width: 44px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.hk-size-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
 .hk-card {
   display: flex;
   flex-direction: column;

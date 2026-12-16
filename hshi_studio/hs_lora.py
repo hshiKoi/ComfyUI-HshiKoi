@@ -11,6 +11,7 @@ from ..hshi_kernel.hs_catalog import (
     resolve_lora_name_and_path,
     resolve_lora_triggers,
 )
+from ..hshi_kernel.hs_meta import record_lora_on_model, set_explicit_lora_hint
 
 try:
     import comfy.sd  # type: ignore
@@ -150,13 +151,18 @@ class HshiLoRALoader:
 
             if comfy is not None and out_model is not None:
                 lora_weights = self._load_weights(path_str)
-                out_model, out_clip = comfy.sd.load_lora_for_models(
-                    out_model,
-                    out_clip,
-                    lora_weights,
-                    sm,
-                    sc,
-                )
+                set_explicit_lora_hint(path_str)
+                try:
+                    out_model, out_clip = comfy.sd.load_lora_for_models(
+                        out_model,
+                        out_clip,
+                        lora_weights,
+                        sm,
+                        sc,
+                    )
+                finally:
+                    set_explicit_lora_hint(None)
+                record_lora_on_model(out_model, path_str, sm, sc)
 
             if entry["use_trigger"]:
                 triggers, _ = resolve_lora_triggers(matched_name, lora_path, custom_map)

@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import torch
 
+from ..hshi_kernel.hs_meta import tag_conditioning
+
 _SEP_MAP = {
     "comma_space": ", ",
     "space": " ",
@@ -221,6 +223,9 @@ class HshiPromptComposer:
 
         if clip is not None:
             positive, negative = _encode_clip_pair(clip, final_prompt, final_negative)
+            tag_conditioning(positive, final_prompt)
+            if final_negative:
+                tag_conditioning(negative, final_negative)
             return (final_prompt, final_negative, positive, negative)
 
         return (final_prompt, final_negative, None, None)

@@ -13,6 +13,12 @@ import torch
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
+from ..hshi_kernel.hs_meta import (
+    build_compliant_exif,
+    collect_generation_metadata,
+    format_civitai_parameters,
+)
+
 try:
     import folder_paths  # type: ignore
 except ImportError:  # pragma: no cover - headless test fallback
@@ -129,6 +135,8 @@ def _tensor_to_pil(img_t: torch.Tensor) -> Image.Image:
 
 def _build_pnginfo(
     metadata: str,
+    civitai_meta: bool,
+    parameters_text: str,
     prompt_text: str,
     prompt_graph: Any,
     extra_pnginfo: Any,
@@ -137,10 +145,13 @@ def _build_pnginfo(
         return None
     info = PngInfo()
     if metadata == "prompt_only":
-        if prompt_text:
-            info.add_text("parameters", prompt_text)
+        text_out = parameters_text if civitai_meta else prompt_text
+        if text_out:
+            info.add_text("parameters", text_out)
         return info
 
+    if civitai_meta and parameters_text:
+        info.add_text("parameters", parameters_text)
     if prompt_graph is not None:
         info.add_text("prompt", json.dumps(prompt_graph, ensure_ascii=False))
     if isinstance(extra_pnginfo, dict):
@@ -151,52 +162,54 @@ def _build_pnginfo(
     return info
 
 
-def _build_exif_bytes(
-    pil_img: Image.Image,
-    metadata: str,
-    prompt_text: str,
-    prompt_graph: Any,
-    extra_pnginfo: Any,
-) -> Optional[bytes]:
-    if metadata == "none":
-        return None
-    try:
-        exif = pil_img.getexif()
-        if metadata == "prompt_only":
-            if prompt_text:
-                exif[0x010E] = prompt_text
-            return exif.tobytes()
-
-        if prompt_graph is not None:
-            exif[0x010F] = "Prompt:" + json.dumps(prompt_graph, ensure_ascii=False)
-        if isinstance(extra_pnginfo, dict) and "workflow" in extra_pnginfo:
-            exif[0x010E] = "Workflow:" + json.dumps(extra_pnginfo["workflow"], ensure_ascii=False)
-        elif prompt_text:
-            exif[0x010E] = prompt_text
-        return exif.tobytes()
-    except Exception:
-        return None
-
-
 def _save_single_image(
     pil_img: Image.Image,
     target_path: Path,
     fmt: str,
     quality: int,
     metadata: str,
+    civitai_meta: bool,
+    parameters_text: str,
     prompt_text: str,
     prompt_graph: Any,
     extra_pnginfo: Any,
 ) -> None:
     if fmt == "PNG":
-        pnginfo = _build_pnginfo(metadata, prompt_text, prompt_graph, extra_pnginfo)
+        pnginfo = _build_pnginfo(
+            metadata=metadata,
+            civitai_meta=civitai_meta,
+            parameters_text=parameters_text,
+            prompt_text=prompt_text,
+            prompt_graph=prompt_graph,
+            extra_pnginfo=extra_pnginfo,
+        )
         pil_img.save(target_path, format="PNG", pnginfo=pnginfo, compress_level=4)
         return
 
-    exif_bytes = _build_exif_bytes(pil_img, metadata, prompt_text, prompt_graph, extra_pnginfo)
+    exif_bytes: Optional[bytes] = None
+    if metadata != "none":
+        include_workflow = metadata == "workflow"
+        uc_text = (
+            parameters_text
+            if civitai_meta
+            else (prompt_text if metadata == "prompt_only" else "")
+        )
+        exif_bytes = build_compliant_exif(
+            parameters_text=uc_text,
+            prompt_graph=prompt_graph,
+            extra_pnginfo=extra_pnginfo,
+            include_workflow=include_workflow,
+            for_jpeg=(fmt == "JPEG"),
+        )
+
     if fmt == "JPEG":
         rgb = pil_img.convert("RGB")
-        kwargs: Dict[str, Any] = {"format": "JPEG", "quality": quality, "subsampling": 0, "optimize": True}
+        kwargs: Dict[str, Any] = {
+            "format": "JPEG",
+            "quality": quality,
+            "subsampling": 0,
+            "optimize": True,
+        }
         if exif_bytes:
             kwargs["exif"] = exif_bytes
         rgb.save(target_path, **kwargs)
@@ -216,7 +229,7 @@ def _save_single_image(
 
 
 class HshiSaveMedia:
-    """Minimalist saver matching native SaveImage with formula paths, multi-format, and metadata privacy."""
+    """Minimalist saver with formula paths, multi-format, privacy modes, and Civitai AutoV2 metadata."""
 
     CATEGORY = "HshiKoi"
     FUNCTION = "save"
@@ -236,10 +249,13 @@ class HshiSaveMedia:
             },
             "optional": {
                 "prompt_text": ("STRING", {"forceInput": True}),
+                "civitai_meta": ("BOOLEAN", {"default": True}),
+                "inject_lora_tags": ("BOOLEAN", {"default": True}),
             },
             "hidden": {
                 "prompt": "PROMPT",
                 "extra_pnginfo": "EXTRA_PNGINFO",
+                "unique_id": "UNIQUE_ID",
             },
         }
 
@@ -251,8 +267,11 @@ class HshiSaveMedia:
         quality: int = 95,
         metadata: str = "workflow",
         prompt_text: Optional[str] = None,
+        civitai_meta: bool = True,
+        inject_lora_tags: bool = True,
         prompt: Any = None,
         extra_pnginfo: Any = None,
+        unique_id: Any = None,
     ) -> Dict[str, Any]:
         batch = images.shape[0] if images.ndim == 4 else 1
         first = images[0] if images.ndim == 4 else images
@@ -274,6 +293,25 @@ class HshiSaveMedia:
         ext = _FMT_EXT.get(format, ".png")
         counter = _next_counter(out_dir, prefix, ext)
 
+        parameters_text = ""
+        if metadata != "none" and civitai_meta:
+            try:
+                meta_dict = collect_generation_metadata(
+                    prompt_graph=prompt,
+                    save_unique_id=str(unique_id) if unique_id is not None else None,
+                    width=w,
+                    height=h,
+                    override_prompt=clean_prompt,
+                )
+                parameters_text = format_civitai_parameters(
+                    meta_dict,
+                    inject_lora_tags=bool(inject_lora_tags),
+                    compute_hashes=True,
+                )
+            except Exception as exc:
+                print(f"[HshiKoi] Civitai metadata capture skipped: {exc}")
+                parameters_text = clean_prompt
+
         saved_paths: List[str] = []
         ui_images: List[Dict[str, str]] = []
 
@@ -287,6 +325,8 @@ class HshiSaveMedia:
                 fmt=format,
                 quality=quality,
                 metadata=metadata,
+                civitai_meta=bool(civitai_meta),
+                parameters_text=parameters_text,
                 prompt_text=clean_prompt,
                 prompt_graph=prompt,
                 extra_pnginfo=extra_pnginfo,

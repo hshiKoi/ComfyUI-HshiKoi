@@ -1,8 +1,9 @@
 # Copyright (C) 2026 HshiKoi · ComfyUI-HshiKoi (GPL-3.0)
 from __future__ import annotations
 
+import gc
 import math
-from typing import Optional
+from typing import List, Optional
 
 import torch
 import torch.nn.functional as F
@@ -11,6 +12,33 @@ try:
     import comfy.model_management as model_management  # type: ignore
 except ImportError:  # pragma: no cover - headless test fallback
     model_management = None  # type: ignore
+
+
+_COLOR_CHUNK_PIXELS = 262144  # 512x512 pixels per chunk (~12MB peak instead of >400MB at 4MP)
+
+
+def _is_oom_error(exc: BaseException) -> bool:
+    oom_cls = getattr(torch.cuda, "OutOfMemoryError", None)
+    if oom_cls is not None and isinstance(exc, oom_cls):
+        return True
+    msg = str(exc).lower()
+    return "out of memory" in msg or "cudaerrormemoryallocation" in msg
+
+
+def _release_cuda_cache() -> None:
+    gc.collect()
+    if model_management is not None and hasattr(model_management, "soft_empty_cache"):
+        try:
+            model_management.soft_empty_cache()
+            return
+        except Exception:
+            pass
+    if torch.cuda.is_available():
+        try:
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+        except Exception:
+            pass
 
 
 def _get_compute_device(fallback: torch.device) -> torch.device:
@@ -33,7 +61,9 @@ def _box_filter(x: torch.Tensor, radius: int) -> torch.Tensor:
         return x
     padded = F.pad(x, (safe_r, safe_r, safe_r, safe_r), mode="reflect")
     kernel = 2 * safe_r + 1
-    return F.avg_pool2d(padded, kernel_size=kernel, stride=1)
+    out = F.avg_pool2d(padded, kernel_size=kernel, stride=1)
+    del padded
+    return out
 
 
 def _rgb_to_luma(x: torch.Tensor) -> torch.Tensor:
@@ -55,21 +85,32 @@ def guided_denoise(x: torch.Tensor, strength: float) -> torch.Tensor:
     guide = _rgb_to_luma(x)
     mean_i = _box_filter(guide, radius)
     mean_p = _box_filter(x, radius)
+
     corr_ip = _box_filter(guide * x, radius)
     cov_ip = corr_ip - mean_i * mean_p
+    del corr_ip
 
     mean_ii = _box_filter(guide * guide, radius)
     var_i = torch.clamp(mean_ii - mean_i * mean_i, min=0.0)
+    del mean_ii
 
     a = cov_ip / (var_i + eps)
+    del cov_ip, var_i
     b = mean_p - a * mean_i
+    del mean_p, mean_i
 
     mean_a = _box_filter(a, radius)
+    del a
     mean_b = _box_filter(b, radius)
+    del b
+
     filtered = mean_a * guide + mean_b
+    del mean_a, mean_b, guide
 
     blend = min(1.0, s * 1.1)
-    return torch.lerp(x, filtered, blend)
+    out = torch.lerp(x, filtered, blend)
+    del filtered
+    return out
 
 
 def gaussian_blur_2d(x: torch.Tensor, sigma: float) -> torch.Tensor:
@@ -89,10 +130,13 @@ def gaussian_blur_2d(x: torch.Tensor, sigma: float) -> torch.Tensor:
     k_h = kernel_1d.view(1, 1, 1, -1).expand(channels, 1, 1, -1)
     k_v = kernel_1d.view(1, 1, -1, 1).expand(channels, 1, -1, 1)
 
-    out = F.pad(x, (radius, radius, 0, 0), mode="reflect")
-    out = F.conv2d(out, k_h, groups=channels)
-    out = F.pad(out, (0, 0, radius, radius), mode="reflect")
-    out = F.conv2d(out, k_v, groups=channels)
+    pad_h = F.pad(x, (radius, radius, 0, 0), mode="reflect")
+    out = F.conv2d(pad_h, k_h, groups=channels)
+    del pad_h
+    pad_v = F.pad(out, (0, 0, radius, radius), mode="reflect")
+    del out
+    out = F.conv2d(pad_v, k_v, groups=channels)
+    del pad_v
     return out
 
 
@@ -113,27 +157,37 @@ def apply_clarity_and_sharpen(
         mid_sigma = max(4.0, min(18.0, min(h, w) * 0.008))
         low_luma = gaussian_blur_2d(luma, mid_sigma)
         mid_freq = luma - low_luma
+        del low_luma
         midtone_mask = 1.0 - (2.0 * luma - 1.0).pow(4)
         delta = delta + (float(clarity) * 0.40) * mid_freq * midtone_mask
+        del mid_freq, midtone_mask
 
     if sharpen > 1e-4:
         fine_low = gaussian_blur_2d(luma, sigma=1.0)
         high_freq = luma - fine_low
+        del fine_low
         clamped_hf = torch.tanh(high_freq * 8.0) / 8.0
+        del high_freq
         delta = delta + (float(sharpen) * 0.85) * clamped_hf
+        del clamped_hf
+    del luma
 
     max_ch = x.max(dim=1, keepdim=True).values
     min_ch = x.min(dim=1, keepdim=True).values
     headroom_pos = torch.clamp((1.0 - max_ch) * 6.0, 0.0, 1.0)
     headroom_neg = torch.clamp(min_ch * 6.0, 0.0, 1.0)
+    del max_ch, min_ch
     safe_delta = torch.where(delta >= 0.0, delta * headroom_pos, delta * headroom_neg)
+    del delta, headroom_pos, headroom_neg
 
-    return torch.clamp(x + safe_delta, 0.0, 1.0)
+    out = torch.clamp(x + safe_delta, 0.0, 1.0)
+    del safe_delta
+    return out
 
 
 def _proxy_for_color_stats(img_chw: torch.Tensor, max_edge: int = 64) -> torch.Tensor:
     """
-    Area-pool [3, H, W] to <= 128px before estimating global color statistics.
+    Area-pool [3, H, W] to <= 64px before estimating global color statistics.
     Eliminates high-frequency micro-noise mismatch between raw Base and denoised Hires passes.
     """
     _, h, w = img_chw.shape
@@ -198,10 +252,7 @@ def _oklab_to_srgb(lab: torch.Tensor) -> torch.Tensor:
 
 def _oklab_transfer_single(target_chw: torch.Tensor, ref_chw: torch.Tensor) -> torch.Tensor:
     """
-    Skin-safe OKLab color alignment:
-    - Estimates global statistics on noise-free 128px area proxies.
-    - Strictly clamps chroma gain to [0.85, 1.18] so dark-background portraits never
-      suffer green/magenta amplification or red skin shifts.
+    Skin-safe OKLab color alignment with chunked execution to keep 4MP peak VRAM tiny.
     """
     _, h, w = target_chw.shape
     t_stat = _srgb_to_oklab(_proxy_for_color_stats(target_chw).permute(1, 2, 0).reshape(-1, 3))
@@ -222,20 +273,27 @@ def _oklab_transfer_single(target_chw: torch.Tensor, ref_chw: torch.Tensor) -> t
         dim=-1,
     )
 
-    t_lab = _srgb_to_oklab(target_chw.permute(1, 2, 0).reshape(-1, 3))
-    matched_lab = (t_lab - t_mean) * scale + r_mean
-    matched_rgb = _oklab_to_srgb(matched_lab)
-    return matched_rgb.reshape(h, w, 3).permute(2, 0, 1)
+    flat = target_chw.permute(1, 2, 0).reshape(-1, 3)
+    total = int(flat.shape[0])
+    out_flat = torch.empty_like(flat)
+    for start in range(0, total, _COLOR_CHUNK_PIXELS):
+        end = min(total, start + _COLOR_CHUNK_PIXELS)
+        t_lab = _srgb_to_oklab(flat[start:end])
+        matched_lab = (t_lab - t_mean) * scale + r_mean
+        out_flat[start:end] = _oklab_to_srgb(matched_lab)
+        del t_lab, matched_lab
+    return out_flat.reshape(h, w, 3).permute(2, 0, 1).contiguous()
 
 
 def _mkl_transfer_single(target_chw: torch.Tensor, ref_chw: torch.Tensor) -> torch.Tensor:
     """
     Damped, spectrally-bounded Monge-Kantorovich Linear (MKL) color transfer.
-    Uses 128px area proxies, Tikhonov damping (1e-3), and clamps symmetric transform
-    eigenvalues to [0.80, 1.25] to guarantee zero green/magenta channel explosion.
+    Uses NaN-safe area proxies, Tikhonov damping, and chunked pixel transform.
     """
     t_stat = _proxy_for_color_stats(target_chw).permute(1, 2, 0).reshape(-1, 3)
     r_stat = _proxy_for_color_stats(ref_chw).permute(1, 2, 0).reshape(-1, 3)
+    t_stat = torch.clamp(torch.nan_to_num(t_stat, nan=0.0, posinf=1.0, neginf=0.0), 0.0, 1.0)
+    r_stat = torch.clamp(torch.nan_to_num(r_stat, nan=0.0, posinf=1.0, neginf=0.0), 0.0, 1.0)
 
     t_mean = t_stat.mean(dim=0, keepdim=True)
     r_mean = r_stat.mean(dim=0, keepdim=True)
@@ -276,9 +334,17 @@ def _mkl_transfer_single(target_chw: torch.Tensor, ref_chw: torch.Tensor) -> tor
     )
 
     _, h, w = target_chw.shape
-    t_full = target_chw.permute(1, 2, 0).reshape(-1, 3)
-    matched = (t_full - t_mean) @ safe_transform.T + r_mean
-    return torch.clamp(matched.reshape(h, w, 3).permute(2, 0, 1), 0.0, 1.0)
+    flat = target_chw.permute(1, 2, 0).reshape(-1, 3)
+    total = int(flat.shape[0])
+    out_flat = torch.empty_like(flat)
+    for start in range(0, total, _COLOR_CHUNK_PIXELS):
+        end = min(total, start + _COLOR_CHUNK_PIXELS)
+        out_flat[start:end] = torch.clamp(
+            (flat[start:end] - t_mean) @ safe_transform.T + r_mean,
+            0.0,
+            1.0,
+        )
+    return out_flat.reshape(h, w, 3).permute(2, 0, 1).contiguous()
 
 
 def apply_color_match(
@@ -303,8 +369,53 @@ def apply_color_match(
         else:
             matched = _oklab_transfer_single(t_chw, r_chw)
         out_list.append(torch.lerp(t_chw, matched, s))
+        del matched
 
     return torch.stack(out_list, dim=0)
+
+
+def _finish_single_frame(
+    frame_hwc: torch.Tensor,
+    ref_hwc: Optional[torch.Tensor],
+    compute_device: torch.device,
+    denoise: float,
+    clarity: float,
+    sharpen: float,
+    color_match_strength: float,
+    color_match_mode: str,
+    detail_blend: float,
+) -> torch.Tensor:
+    rgb_src = frame_hwc[..., :3].detach().to(device=compute_device, dtype=torch.float32)
+    if not torch.isfinite(rgb_src).all():
+        rgb_src = torch.nan_to_num(rgb_src, nan=0.0, posinf=1.0, neginf=0.0)
+    rgb_src = torch.clamp(rgb_src, 0.0, 1.0)
+
+    x = rgb_src.unsqueeze(0).permute(0, 3, 1, 2).contiguous()
+    del rgb_src
+    keep_original = detail_blend > 1e-4
+    original_x = x if keep_original else None
+
+    x = guided_denoise(x, denoise)
+    x = apply_clarity_and_sharpen(x, clarity, sharpen)
+
+    if keep_original and original_x is not None:
+        db = max(0.0, min(1.0, float(detail_blend)))
+        x = torch.lerp(x, original_x, db)
+        del original_x
+
+    if ref_hwc is not None and color_match_strength > 1e-4:
+        ref_rgb = ref_hwc[..., :3].detach().to(device=compute_device, dtype=torch.float32)
+        if not torch.isfinite(ref_rgb).all():
+            ref_rgb = torch.nan_to_num(ref_rgb, nan=0.0, posinf=1.0, neginf=0.0)
+        ref_rgb = torch.clamp(ref_rgb, 0.0, 1.0)
+        ref_nchw = ref_rgb.unsqueeze(0).permute(0, 3, 1, 2).contiguous()
+        del ref_rgb
+        x = apply_color_match(x, ref_nchw, color_match_strength, mode=color_match_mode)
+        del ref_nchw
+
+    out_hwc = torch.clamp(x.squeeze(0).permute(1, 2, 0).contiguous(), 0.0, 1.0)
+    del x
+    return out_hwc
 
 
 def finish_grade_pipeline(
@@ -319,6 +430,7 @@ def finish_grade_pipeline(
 ) -> torch.Tensor:
     """
     Color-true pure-PyTorch finishing pipeline for ComfyUI IMAGE [B, H, W, C].
+    Streams per-frame with chunked color alignment and automatic CPU OOM fallback.
     Supports RGB and RGBA tensors (alpha preserved intact).
     """
     orig_device = image.device
@@ -327,26 +439,61 @@ def finish_grade_pipeline(
 
     has_alpha = image.shape[-1] == 4
     alpha = image[..., 3:4] if has_alpha else None
-    rgb_src = image[..., :3].to(device=compute_device, dtype=torch.float32)
+    batch = int(image.shape[0])
+    ref_batch = (
+        int(reference_image.shape[0])
+        if (reference_image is not None and torch.is_tensor(reference_image))
+        else 0
+    )
 
-    x = rgb_src.permute(0, 3, 1, 2).contiguous()
-    original_x = x
+    frames_out: List[torch.Tensor] = []
+    used_cuda_temp = compute_device.type == "cuda" and orig_device.type != "cuda"
 
-    x = guided_denoise(x, denoise)
-    x = apply_clarity_and_sharpen(x, clarity, sharpen)
+    for idx in range(batch):
+        frame = image[idx]
+        ref_frame = (
+            reference_image[min(idx, ref_batch - 1)]
+            if ref_batch > 0 and reference_image is not None
+            else None
+        )
+        try:
+            res = _finish_single_frame(
+                frame_hwc=frame,
+                ref_hwc=ref_frame,
+                compute_device=compute_device,
+                denoise=denoise,
+                clarity=clarity,
+                sharpen=sharpen,
+                color_match_strength=color_match_strength,
+                color_match_mode=color_match_mode,
+                detail_blend=detail_blend,
+            )
+        except Exception as exc:
+            if compute_device.type == "cuda" and _is_oom_error(exc):
+                _release_cuda_cache()
+                compute_device = torch.device("cpu")
+                res = _finish_single_frame(
+                    frame_hwc=frame,
+                    ref_hwc=ref_frame,
+                    compute_device=compute_device,
+                    denoise=denoise,
+                    clarity=clarity,
+                    sharpen=sharpen,
+                    color_match_strength=color_match_strength,
+                    color_match_mode=color_match_mode,
+                    detail_blend=detail_blend,
+                )
+            else:
+                raise
+        frames_out.append(res.to(device=orig_device, dtype=orig_dtype).contiguous())
+        del res
 
-    if detail_blend > 1e-4:
-        db = max(0.0, min(1.0, float(detail_blend)))
-        x = torch.lerp(x, original_x, db)
+    out_rgb = torch.stack(frames_out, dim=0).contiguous()
+    del frames_out
 
-    if reference_image is not None and color_match_strength > 1e-4:
-        ref_rgb = reference_image[..., :3].to(device=compute_device, dtype=torch.float32)
-        ref_nchw = ref_rgb.permute(0, 3, 1, 2).contiguous()
-        x = apply_color_match(x, ref_nchw, color_match_strength, mode=color_match_mode)
-
-    out_rgb = torch.clamp(x.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
-    out_rgb = out_rgb.to(device=orig_device, dtype=orig_dtype)
+    if used_cuda_temp:
+        _release_cuda_cache()
 
     if has_alpha and alpha is not None:
-        return torch.cat((out_rgb, alpha), dim=-1)
+        return torch.cat((out_rgb, alpha), dim=-1).contiguous()
     return out_rgb

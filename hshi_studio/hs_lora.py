@@ -20,18 +20,85 @@ except ImportError:  # pragma: no cover - headless test fallback
     comfy = None  # type: ignore
 
 
-def _parse_lora_config(raw: str) -> List[Dict[str, Any]]:
+def split_trigger_tokens(raw: str) -> List[str]:
+    """Split comma-separated trigger words at top-level commas without breaking (tag, tag:1.2) weights."""
     if not raw or not isinstance(raw, str):
         return []
+    out: List[str] = []
+    seen = set()
+    buf: List[str] = []
+    depth = 0
+    escaped = False
+
+    def _flush() -> None:
+        token = " ".join("".join(buf).strip().split())
+        buf.clear()
+        if not token:
+            return
+        key = token.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(token)
+
+    for ch in raw:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            continue
+        if ch == "\\":
+            buf.append(ch)
+            escaped = True
+            continue
+        if ch == "(":
+            depth += 1
+            buf.append(ch)
+            continue
+        if ch == ")":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+            continue
+        if ch == "," and depth == 0:
+            _flush()
+            continue
+        buf.append(ch)
+    _flush()
+    return out
+
+
+def _normalize_trigger_state(raw_state: Any) -> Dict[str, bool]:
+    if not isinstance(raw_state, dict):
+        return {}
+    clean: Dict[str, bool] = {}
+    for k, v in raw_state.items():
+        if not isinstance(k, str):
+            continue
+        key = " ".join(k.strip().split()).lower()
+        if key:
+            clean[key] = bool(v)
+    return clean
+
+
+def _parse_lora_payload(raw: str) -> Tuple[str, List[Dict[str, Any]]]:
+    """Parse both legacy list format [...] and v2 dict format {v, trigger_mode, items}."""
+    if not raw or not isinstance(raw, str):
+        return "auto", []
     try:
         parsed = json.loads(raw)
     except Exception:
-        return []
-    if not isinstance(parsed, list):
-        return []
+        return "auto", []
+
+    trigger_mode = "auto"
+    raw_items: Any = parsed
+    if isinstance(parsed, dict):
+        mode = str(parsed.get("trigger_mode", "auto")).strip().lower()
+        trigger_mode = "manual" if mode == "manual" else "auto"
+        raw_items = parsed.get("items", parsed.get("loras", []))
+
+    if not isinstance(raw_items, list):
+        return trigger_mode, []
 
     entries: List[Dict[str, Any]] = []
-    for item in parsed:
+    for item in raw_items:
         if not isinstance(item, dict):
             continue
         name = str(item.get("name", "")).strip()
@@ -57,19 +124,41 @@ def _parse_lora_config(raw: str) -> List[Dict[str, Any]]:
             "strength_model": strength_model,
             "strength_clip": strength_clip,
             "use_trigger": use_trigger,
+            "trigger_state": _normalize_trigger_state(item.get("trigger_state")),
         })
+    return trigger_mode, entries
+
+
+def _parse_lora_config(raw: str) -> List[Dict[str, Any]]:
+    """Backward-compatible wrapper returning parsed LoRA entry dicts."""
+    _, entries = _parse_lora_payload(raw)
     return entries
 
 
+def _select_entry_triggers(
+    raw_triggers: str,
+    trigger_mode: str,
+    trigger_state: Dict[str, bool],
+) -> List[str]:
+    tokens = split_trigger_tokens(raw_triggers)
+    if not tokens:
+        return []
+    default_on = trigger_mode != "manual"
+    selected: List[str] = []
+    for tok in tokens:
+        key = tok.lower()
+        is_on = trigger_state.get(key, default_on)
+        if is_on:
+            selected.append(tok)
+    return selected
+
+
 def _merge_trigger_phrases(phrases: List[str]) -> str:
-    """Deduplicate comma-separated trigger words while preserving order."""
+    """Deduplicate trigger words while preserving top-level parenthesized phrases and order."""
     out: List[str] = []
     seen = set()
     for phrase in phrases:
-        for chunk in phrase.split(","):
-            token = " ".join(chunk.strip().split())
-            if not token:
-                continue
+        for token in split_trigger_tokens(phrase):
             key = token.lower()
             if key not in seen:
                 seen.add(key)
@@ -78,7 +167,7 @@ def _merge_trigger_phrases(phrases: List[str]) -> str:
 
 
 class HshiLoRALoader:
-    """Visual multi-LoRA loader with preview cards, positive/negative weights, and trigger output."""
+    """Visual multi-LoRA loader with inline autocomplete, quick syntax, gallery, and granular trigger control."""
 
     CATEGORY = "HshiKoi"
     FUNCTION = "apply_loras"
@@ -121,12 +210,12 @@ class HshiLoRALoader:
         lora_config: str = "[]",
         clip: Optional[Any] = None,
     ) -> Dict[str, Any]:
-        entries = _parse_lora_config(lora_config)
+        trigger_mode, entries = _parse_lora_payload(lora_config)
         custom_map = get_custom_triggers_map()
 
         out_model = model
         out_clip = clip
-        trigger_phrases: List[str] = []
+        trigger_tokens: List[str] = []
         summary_lines: List[str] = []
         missing_names: List[str] = []
         used_paths = set()
@@ -167,7 +256,13 @@ class HshiLoRALoader:
             if entry["use_trigger"]:
                 triggers, _ = resolve_lora_triggers(matched_name, lora_path, custom_map)
                 if triggers:
-                    trigger_phrases.append(triggers)
+                    picked = _select_entry_triggers(
+                        triggers,
+                        trigger_mode,
+                        entry.get("trigger_state") or {},
+                    )
+                    if picked:
+                        trigger_tokens.extend(picked)
 
             short_name = os.path.splitext(os.path.basename(normalize_rel_path(matched_name)))[0]
             if out_clip is not None and abs(sm - sc) > 1e-4:
@@ -180,7 +275,7 @@ class HshiLoRALoader:
         for key in stale_keys:
             self._lora_cache.pop(key, None)
 
-        merged_triggers = _merge_trigger_phrases(trigger_phrases)
+        merged_triggers = _merge_trigger_phrases(trigger_tokens)
         summary_text = ", ".join(summary_lines) if summary_lines else "No active LoRAs"
 
         return {

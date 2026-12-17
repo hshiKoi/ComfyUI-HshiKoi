@@ -32,12 +32,22 @@ def _align_dim(value: float, step: int) -> int:
 def _resize_image_lanczos(image: torch.Tensor, target_w: int, target_h: int) -> torch.Tensor:
     src_h, src_w = int(image.shape[1]), int(image.shape[2])
     if src_w == target_w and src_h == target_h:
-        return image
+        return image.detach().contiguous()
 
-    nchw = image.permute(0, 3, 1, 2).contiguous()
+    orig_device = image.device
+    orig_dtype = image.dtype
+    nchw = image.detach().permute(0, 3, 1, 2).contiguous().float()
+    channels = int(nchw.shape[1])
+
+    scaled: Optional[torch.Tensor] = None
     if comfy is not None and hasattr(comfy.utils, "common_upscale"):
-        scaled = comfy.utils.common_upscale(nchw, target_w, target_h, "lanczos", "disabled")
-    else:
+        method = "lanczos" if channels == 3 else "bicubic"
+        try:
+            scaled = comfy.utils.common_upscale(nchw, target_w, target_h, method, "disabled")
+        except Exception:
+            scaled = None
+
+    if scaled is None:
         scaled = F.interpolate(
             nchw,
             size=(target_h, target_w),
@@ -45,7 +55,10 @@ def _resize_image_lanczos(image: torch.Tensor, target_w: int, target_h: int) -> 
             align_corners=False,
             antialias=True,
         )
-    return torch.clamp(scaled.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
+    del nchw
+    out = torch.clamp(scaled.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
+    del scaled
+    return out.to(device=orig_device, dtype=orig_dtype).contiguous()
 
 
 class HshiCanvasSize:
@@ -95,43 +108,44 @@ class HshiCanvasSize:
         align_to: int = 32,
         image: Optional[torch.Tensor] = None,
     ) -> Tuple[Dict[str, Any], torch.Tensor, int, int]:
-        stride = 16 if latent_type == "flux2 (16x)" else 8
-        channels = 128 if latent_type == "flux2 (16x)" else (16 if latent_type == "16ch (8x)" else 4)
+        with torch.no_grad():
+            stride = 16 if latent_type == "flux2 (16x)" else 8
+            channels = 128 if latent_type == "flux2 (16x)" else (16 if latent_type == "16ch (8x)" else 4)
 
-        step = max(stride, int(align_to))
-        if step % stride != 0:
-            step = ((step + stride - 1) // stride) * stride
+            step = max(stride, int(align_to))
+            if step % stride != 0:
+                step = ((step + stride - 1) // stride) * stride
 
-        has_image = image is not None and torch.is_tensor(image) and image.ndim == 4
+            has_image = image is not None and torch.is_tensor(image) and image.ndim == 4
 
-        if aspect_ratio == "from_image" and has_image:
-            src_h, src_w = int(image.shape[1]), int(image.shape[2])
-            if megapixels <= 1e-4:
-                out_w = _align_dim(float(src_w), step)
-                out_h = _align_dim(float(src_h), step)
+            if aspect_ratio == "from_image" and has_image:
+                src_h, src_w = int(image.shape[1]), int(image.shape[2])
+                if megapixels <= 1e-4:
+                    out_w = _align_dim(float(src_w), step)
+                    out_h = _align_dim(float(src_h), step)
+                else:
+                    ratio = float(src_w) / max(1.0, float(src_h))
+                    target_pixels = max(65536.0, float(megapixels) * 1_000_000.0)
+                    raw_h = math.sqrt(target_pixels / max(1e-6, ratio))
+                    out_w = _align_dim(raw_h * ratio, step)
+                    out_h = _align_dim(raw_h, step)
             else:
-                ratio = float(src_w) / max(1.0, float(src_h))
-                target_pixels = max(65536.0, float(megapixels) * 1_000_000.0)
+                rw, rh = _ASPECT_RATIOS.get(aspect_ratio, (1, 1))
+                ratio = float(rw) / float(rh)
+                mp = float(megapixels) if megapixels > 1e-4 else 1.0
+                target_pixels = max(65536.0, mp * 1_000_000.0)
                 raw_h = math.sqrt(target_pixels / max(1e-6, ratio))
                 out_w = _align_dim(raw_h * ratio, step)
                 out_h = _align_dim(raw_h, step)
-        else:
-            rw, rh = _ASPECT_RATIOS.get(aspect_ratio, (1, 1))
-            ratio = float(rw) / float(rh)
-            mp = float(megapixels) if megapixels > 1e-4 else 1.0
-            target_pixels = max(65536.0, mp * 1_000_000.0)
-            raw_h = math.sqrt(target_pixels / max(1e-6, ratio))
-            out_w = _align_dim(raw_h * ratio, step)
-            out_h = _align_dim(raw_h, step)
 
-        lat_h = max(1, out_h // stride)
-        lat_w = max(1, out_w // stride)
-        bs = max(1, int(batch_size))
+            lat_h = max(1, out_h // stride)
+            lat_w = max(1, out_w // stride)
+            bs = max(1, int(batch_size))
 
-        latent = {"samples": torch.zeros((bs, channels, lat_h, lat_w), dtype=torch.float32)}
-        if has_image and image is not None:
-            out_image = _resize_image_lanczos(image, out_w, out_h)
-        else:
-            out_image = torch.zeros((1, 64, 64, 3), dtype=torch.float32)
+            latent = {"samples": torch.zeros((bs, channels, lat_h, lat_w), dtype=torch.float32)}
+            if has_image and image is not None:
+                out_image = _resize_image_lanczos(image, out_w, out_h)
+            else:
+                out_image = torch.zeros((1, 64, 64, 3), dtype=torch.float32)
 
         return (latent, out_image, int(out_w), int(out_h))

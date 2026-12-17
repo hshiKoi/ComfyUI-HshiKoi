@@ -852,7 +852,8 @@ def _scan_active_upstream(active_nodes: List[Tuple[int, str, Dict[str, Any]]]) -
             raw_cfg = inputs.get("lora_config")
             if isinstance(raw_cfg, str):
                 try:
-                    arr = json.loads(raw_cfg)
+                    parsed_cfg = json.loads(raw_cfg)
+                    arr = parsed_cfg.get("items") if isinstance(parsed_cfg, dict) else parsed_cfg
                     if isinstance(arr, list):
                         for item in arr:
                             if not isinstance(item, dict) or not item.get("on", True):

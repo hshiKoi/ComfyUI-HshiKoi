@@ -5,14 +5,16 @@ All 11 nodes live under the **`HshiKoi`** category in the right-click menu, with
 ---
 
 ## 1. Hshi LoRA (`HshiLoRALoader`)
-Visual multi-LoRA loader with clean cover gallery, drag reorder, Model/CLIP split strengths, and 3-tier trigger extraction.
+Visual multi-LoRA loader with inline fuzzy search, `<lora:...>` quick syntax, cover gallery, drag reorder, Model/CLIP split strengths, and granular per-word trigger control.
 
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
 | `model` / `clip` (in) | Base diffusion model and optional CLIP text encoder. | 输入底模与可选 CLIP（仅需改 UNET 如部分一致性 LoRA 时可不接 CLIP）。 |
-| **Gallery (`Add`)** | Click a card once to add, click again to remove. Right-click any card to sync cover & triggers from Civitai or copy trigger words. | 点一次选中添加，再点一次取消移除；右键任意卡片可单独拉取 C 站封面与触发词；顶栏 `- / 156 / +` 实时缩放卡片尺寸（点中间数字恢复默认 156px）。 |
+| **Inline Quick Search** | Type keywords (supports multi-word & `-exclude`) to fuzzy-match local LoRAs with `Added`/`Off` badges and cover hover preview, or paste `<lora:name:0.8>` tags and press `Enter` to batch-apply. | 节点内直接输入关键词模糊联想（支持空格多词、`-排除词`、键盘 `↑/↓/Enter` 与封面悬浮预览）；也可直接粘贴一串 `<lora:名称:权重>` 回车批量添加。 |
+| **Gallery (`Gallery`)** | Click a card to add/toggle without closing the modal. Includes `Recent` history chip, column zoom (`- / N col / +`), and right-click Civitai cover & trigger sync. | 点一次选中添加、支持连续多选不弹窗跳出；内置 `Recent` 最近使用筛选与顶栏列数缩放；右键任意卡片可单独拉取 C 站封面与触发词。 |
+| **`Auto` / `Manual` & `T` Pill** | Node-level trigger mode (`Auto` emits all triggers unless muted; `Manual` emits only explicitly checked tags). Click the `T n/m` pill on any row to toggle individual trigger words (parenthesis-safe). | 顶栏总开关：`Auto` 默认输出全部触发词（点灭不需要的词），`Manual` 仅输出手动点亮的单个词；点行内 `T n/m` 胶囊即可原地展开单个触发词芯片逐一勾选，不切碎括号权重。 |
 | **Row Stepper (`- / +`)** | Adjusts strength from `-5.0` to `+5.0` (supports negative slider LoRAs). | 支持负权重滑块 LoRA；点击行内标签图标可单独拆开 Model / CLIP 强度或编辑本地触发词。 |
-| `trigger_words` (out) | Deduplicated comma-separated triggers from active LoRAs. | 自动合并去重后的触发词，直接连入 `Hshi Prompt` 的 `lora_triggers` 口。 |
+| `trigger_words` (out) | Deduplicated comma-separated active triggers matching your `Auto`/`Manual` and per-word selections. | 按当前总开关与单词勾选状态实时过滤并去重输出，直连 `Hshi Prompt` 的 `lora_triggers` 口；节点底部提供生效汇总与一键复制。 |
 | `summary` (out) | Compact text list of active LoRAs and weights. | 当前启用的 LoRA 权重摘要文本。 |
 
 ---
@@ -46,26 +48,26 @@ All-in-one resolution calculator, reference image scaler, and multi-architecture
 ---
 
 ## 4. Hshi Scale (`HshiLatentUpscale`)
-Unified latent & pixel upscaler supporting 4D/5D latents and one-step VAE encoding.
+Unified latent & pixel upscaler supporting 4D/5D latents, 4D/5D `noise_mask`, DiT patch-2 alignment, and one-step VAE encoding with tiled OOM fallback.
 
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
 | `mode` / `value` | `scale_by` (e.g. `1.5`, `2.0` multiplier) or `megapixels` (target MP). | 按倍率放大或直接指定目标百万像素。 |
-| `method` | `bislerp` (best for pure latent upscale), `bicubic` / `lanczos` (best for pixel upscale). | 潜空间二采首选 `bislerp`；像素空间放大首选 `bicubic` 或 `lanczos`。 |
-| `align_to` | Ensures output width/height is cleanly aligned (default `32`). | 自动按 32px 对齐并适配 8× / 16× VAE 步长。 |
-| `samples` / `image` / `vae` (in) | Connect `samples` for pure latent upscale; connect `image` + `vae` for pixel upscale + automatic VAE encode in one node. | 只接 `samples` 走纯潜空间放大；接 `image` + `vae` 一步完成像素放大与编码（替代 `ImageScaleBy + VAEEncode`）。 |
+| `method` | `bislerp` (FP32-safe, best for pure latent upscale), `bicubic` / `lanczos` (best for pixel upscale). | 潜空间二采首选 `bislerp`（内部 FP32 运算防半精度 NaN）；像素空间放大首选 `bicubic` 或 `lanczos`。 |
+| `align_to` | Ensures output width/height is cleanly aligned (default `32`) and enforces even latent dims for 16ch+ DiT models. | 自动按 32px 对齐，并适配 8×/16× VAE 步长与 16ch+ DiT 偶数潜空间保护。 |
+| `samples` / `image` / `vae` (in) | Connect `samples` for pure 4D/5D latent upscale; connect `image` + `vae` for pixel upscale + automatic VAE encode (falls back to `encode_tiled` on CUDA OOM). | 只接 `samples` 走纯潜空间放大（兼容 5D 与 `noise_mask`）；接 `image` + `vae` 一步完成像素放大与编码，显存吃紧时自动降级分块编码。 |
 
 ---
 
 ## 5. Hshi Finish (`HshiFinishGrade`)
-Skin-safe, pure-PyTorch GPU/CPU post-processing with noise-free 64px color-lock statistics.
+Skin-safe, pure-PyTorch chunked GPU/CPU post-processing with noise-free 64px color-lock statistics and automatic CPU OOM fallback.
 
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
 | `denoise` | Edge-preserving luminance-guided denoise (`0.0` = off; `0.08–0.16` removes hires micro-noise without waxy skin). | 保边降噪，消除二采颗粒感且不磨皮。 |
 | `clarity` | Mid-frequency local micro-contrast in pure Y-luminance (`0.0` = off; `0.04–0.12` subtle pop). | 纯亮度通道微反差，绝不拉偏肤色饱和度。 |
 | `sharpen` | Halo-safe fine detail crisping in pure Y-luminance (`0.12–0.25` recommended). | 无白边纯亮度锐化，增强发丝与布料纹理。 |
-| `color_match` | Blend strength for color locking against `reference_image` (`0.0` = off; `0.4–0.85` recommended). | 向参考图锁色的强度，防止二采或修图偏色。 |
+| `color_match` | Blend strength for color locking against `reference_image` (`0.0` = off; `0.4–0.85` recommended). | 向参考图锁色的强度，防止二采或修图偏色（4MP+ 大图分块计算，显存不足自动无缝切 CPU）。 |
 | `color_mode` | `oklab` (default, perceptually orthogonal & skin-safe) or `mkl` (spectrally bounded linear transfer). | 默认 `oklab` 对暗场人像冷白肌最稳；`mkl` 也已加 64px 降噪代理与特征值钳位，绝不发红。 |
 | `detail_blend` | Re-blends a fraction of the pre-finish input image (`0.20–0.30` preserves ultra-fine raw texture). | 原图细节回混比例，替代额外 `ImageBlend` 节点。 |
 | `reference_image` (in) | Anchor image for color locking (usually Base Pass or original input image). | 色彩锚点参考图（一般连一采基础图或修图原图）。 |
@@ -83,14 +85,14 @@ Zero-frame native LiteGraph canvas A/B comparer with 60/120Hz cached blitting an
 ---
 
 ## 7. Hshi Save (`HshiSaveMedia`)
-Native-clean image saver with formula paths, multi-format output, and 3-tier metadata privacy.
+Native-clean image saver with formula paths, multi-format output, Civitai AutoV2 metadata, and 3-tier metadata privacy.
 
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
 | `filename_prefix` | Supports subfolder `/` and dynamic tokens: `%date:yyyy-MM-dd%`, `%time:HHmmss%`, `%width%`, `%height%`, `%format%`. | 支持 `/` 自动建日期子文件夹和变量命名。 |
 | `format` | `PNG`, `WEBP`, `WEBP_LOSSLESS`, `JPEG`. | 存档选 `PNG` / `WEBP_LOSSLESS`，发布选 `WEBP` / `JPEG`。 |
 | `quality` | Compression quality for `WEBP` / `JPEG` (`1–100`). | 有损格式画质（推荐 `92–95`）。 |
-| `metadata` | `workflow` (full ComfyUI graph), `prompt_only` (text prompt only), `none` (100% clean, zero metadata). | 三档隐私模式：完整工作流 / 仅提示词 / 纯净无元数据（发图防泄密）。 |
+| `metadata` | `workflow` (full ComfyUI graph + Civitai metadata), `prompt_only` (text prompt only), `none` (100% clean, zero metadata). | 三档隐私模式：完整工作流 / 仅提示词 / 纯净无元数据（发图防泄密）。 |
 
 ---
 
@@ -108,7 +110,7 @@ Capsule canvas group controller for enabling/muting/bypassing groups and navigat
 ---
 
 ## 9. Hshi Seed (`HshiSeed`)
-Compact seed controller that preserves ComfyUI native caching when fixed.
+Compact seed controller that preserves ComfyUI native caching when fixed and recalls seeds from dragged images.
 
 | Control | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
@@ -133,9 +135,9 @@ Dual-channel batch engine for image folders and massive `.txt` prompt lists (10,
 ---
 
 ## 11. Hshi VRAM (`HshiVRAMGuard`)
-Smart threshold-aware VRAM guard that prevents OOM without causing slow reload loops.
+Smart threshold-aware VRAM guard with GC-first cache trimming that prevents OOM without causing slow reload loops.
 
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
-| `policy` | `auto_threshold` (only unloads models when free VRAM drops below threshold), `cache_only`, `unload_models`, `deep_clean`. | 默认 `auto_threshold`：显存健康时不乱卸载模型，连续采样更快；显存告急时自动释放防爆显存。 |
+| `policy` | `auto_threshold` (trims fragmented cache first, only unloads models if free VRAM stays below threshold), `cache_only`, `unload_models`, `deep_clean`. | 默认 `auto_threshold`：先 GC + 清理碎片缓存再判阈值，显存健康时不乱卸载模型，连续采样更快；显存告急时自动释放防爆显存。 |
 | `min_free_gb` | Free VRAM threshold in GB for `auto_threshold` (default `4.0`). | 触发自动清理的剩余显存警戒线（GB）。 |

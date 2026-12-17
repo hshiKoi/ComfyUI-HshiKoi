@@ -6,6 +6,8 @@ const CSS_ID = "hshikoi-lumen-style";
 const NODE_CLASS = "HshiLoRALoader";
 const PREFS_KEY = "hshikoi_lora_prefs_v1";
 const MODAL_SIZE_KEY = "hshikoi_modal_size_v1";
+const RECENT_KEY = "hshikoi_lora_recent_v1";
+const MAX_RECENT = 20;
 const PAGE_SIZE = 48;
 
 const ASPECT_MAP = {
@@ -163,6 +165,8 @@ const ICONS = {
   plus: `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>`,
   cloud: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h7a2.8 2.8 0 0 0 .4-5.57A4.2 4.2 0 0 0 3.7 5.6 2.6 2.6 0 0 0 4.5 12z"/><path d="M8 6.5v4m0 0-1.6-1.6M8 10.5l1.6-1.6"/></svg>`,
   spinner: `<svg class="hk-spin" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/></svg>`,
+  search: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>`,
+  copy: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.4"/><path d="M3.5 10.5h-.8a1.2 1.2 0 0 1-1.2-1.2V3.7a1.2 1.2 0 0 1 1.2-1.2h5.6a1.2 1.2 0 0 1 1.2 1.2v.8"/></svg>`,
 };
 
 const catalogState = {
@@ -221,6 +225,232 @@ function findCatalogMeta(name) {
   if (catalogState.byNorm.has(norm)) return catalogState.byNorm.get(norm);
   const base = baseName(name).toLowerCase();
   return catalogState.byBase.get(base) || null;
+}
+
+function loadRecentNames() {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string" && x.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentName(name) {
+  const clean = normalizePath(name);
+  if (!clean) return;
+  const key = clean.toLowerCase();
+  const next = [clean, ...loadRecentNames().filter((n) => normalizePath(n).toLowerCase() !== key)].slice(0, MAX_RECENT);
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function normalizeMatchKey(text) {
+  return String(text || "").toLowerCase().replace(/[-_\s']+/g, "");
+}
+
+function parseSearchQuery(raw) {
+  const include = [];
+  const exclude = [];
+  for (const part of String(raw || "").trim().split(/\s+/)) {
+    if (!part) continue;
+    if (part.startsWith("-") && part.length > 1) {
+      exclude.push(part.slice(1).toLowerCase());
+    } else {
+      include.push(part.toLowerCase());
+    }
+  }
+  return { include, exclude };
+}
+
+function scoreCatalogItem(item, parsedQuery) {
+  const { include, exclude } = parsedQuery;
+  const dispL = (item.display_name || "").toLowerCase();
+  const normL = (item.norm_name || "").toLowerCase();
+  const trigL = (item.triggers || "").toLowerCase();
+  const hay = `${dispL} ${normL} ${trigL}`;
+  const hayCompact = normalizeMatchKey(hay);
+
+  for (const ex of exclude) {
+    if (hay.includes(ex)) return -1;
+  }
+  if (include.length === 0) return 100;
+
+  let score = 0;
+  const dispCompact = normalizeMatchKey(dispL);
+  for (const tok of include) {
+    const tokCompact = normalizeMatchKey(tok);
+    if (dispL === tok) {
+      score += 500;
+    } else if (dispL.startsWith(tok)) {
+      score += 360;
+    } else if (dispL.includes(tok)) {
+      score += 240;
+    } else if (tokCompact && dispCompact.includes(tokCompact)) {
+      score += 180;
+    } else if (normL.includes(tok)) {
+      score += 140;
+    } else if (trigL.includes(tok)) {
+      score += 90;
+    } else if (tokCompact && hayCompact.includes(tokCompact)) {
+      score += 60;
+    } else {
+      return -1;
+    }
+  }
+  return score;
+}
+
+function escapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function highlightQueryHtml(text, includeTokens) {
+  const safe = escapeHtml(text);
+  const toks = (includeTokens || []).filter((t) => t.length > 0);
+  if (toks.length === 0) return safe;
+  const escaped = toks.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const re = new RegExp(`(${escaped.join("|")})`, "gi");
+  return safe.replace(re, `<span class="hk-ac-mark">$1</span>`);
+}
+
+function parseLoraSyntaxTags(raw) {
+  const tags = [];
+  const re = /<lora:([^:>]+):([^:>]+)(?::([^:>]+))?>/gi;
+  let m;
+  while ((m = re.exec(String(raw || ""))) !== null) {
+    const name = (m[1] || "").trim();
+    const sm = parseFloat(m[2]);
+    const sc = m[3] !== undefined ? parseFloat(m[3]) : sm;
+    if (!name) continue;
+    tags.push({
+      rawName: name,
+      strength_model: Number.isFinite(sm) ? Math.max(-5, Math.min(5, Math.round(sm * 100) / 100)) : 1.0,
+      strength_clip: Number.isFinite(sc)
+        ? Math.max(-5, Math.min(5, Math.round(sc * 100) / 100))
+        : Number.isFinite(sm)
+          ? Math.max(-5, Math.min(5, Math.round(sm * 100) / 100))
+          : 1.0,
+    });
+  }
+  return tags;
+}
+
+function resolveCatalogItemBySyntaxName(rawName) {
+  const clean = normalizePath(rawName).toLowerCase();
+  if (!clean) return null;
+  const direct = findCatalogMeta(clean);
+  if (direct) return direct;
+  const noExt = clean.replace(/\.(safetensors|ckpt|pt|bin)$/i, "");
+  for (const item of catalogState.items) {
+    const itemNoExt = normalizePath(item.name).toLowerCase().replace(/\.(safetensors|ckpt|pt|bin)$/i, "");
+    if (itemNoExt === noExt || (item.display_name || "").toLowerCase() === noExt) {
+      return item;
+    }
+  }
+  const compact = normalizeMatchKey(noExt);
+  if (compact) {
+    for (const item of catalogState.items) {
+      if (normalizeMatchKey(item.display_name) === compact) return item;
+    }
+  }
+  return null;
+}
+
+function splitTriggerTokens(raw) {
+  if (!raw || typeof raw !== "string") return [];
+  const out = [];
+  const seen = new Set();
+  let cur = "";
+  let depth = 0;
+  let escaped = false;
+
+  const flush = () => {
+    const tok = cur.trim().replace(/\s+/g, " ");
+    cur = "";
+    if (!tok) return;
+    const key = tok.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(tok);
+    }
+  };
+
+  for (const ch of raw) {
+    if (escaped) {
+      cur += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      cur += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === "(") {
+      depth += 1;
+      cur += ch;
+      continue;
+    }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      cur += ch;
+      continue;
+    }
+    if (ch === "," && depth === 0) {
+      flush();
+      continue;
+    }
+    cur += ch;
+  }
+  flush();
+  return out;
+}
+
+function evaluateEntryTriggers(entry, meta, triggerMode) {
+  const allTokens = splitTriggerTokens(meta?.triggers || "");
+  const defaultOn = triggerMode !== "manual";
+  const stateMap = entry.trigger_state && typeof entry.trigger_state === "object" ? entry.trigger_state : {};
+  const entryEnabled = entry.on !== false && entry.use_trigger !== false;
+  const tokens = allTokens.map((tok) => {
+    const key = tok.toLowerCase();
+    const tokenOn = Object.prototype.hasOwnProperty.call(stateMap, key) ? Boolean(stateMap[key]) : defaultOn;
+    return { text: tok, key, on: tokenOn, effective: entryEnabled && tokenOn };
+  });
+  return {
+    tokens,
+    totalCount: tokens.length,
+    activeCount: tokens.filter((t) => t.effective).length,
+    selectedCount: tokens.filter((t) => t.on).length,
+  };
+}
+
+function collectEffectiveTriggers(entries, triggerMode) {
+  const out = [];
+  const seen = new Set();
+  let totalAvailable = 0;
+  for (const entry of entries) {
+    if (!entry.on) continue;
+    const meta = findCatalogMeta(entry.name);
+    const info = evaluateEntryTriggers(entry, meta, triggerMode);
+    totalAvailable += info.totalCount;
+    if (!entry.use_trigger) continue;
+    for (const tok of info.tokens) {
+      if (tok.effective && !seen.has(tok.key)) {
+        seen.add(tok.key);
+        out.push(tok.text);
+      }
+    }
+  }
+  return { tokens: out, text: out.join(", "), totalAvailable };
 }
 
 async function fetchCatalog(force = false) {
@@ -538,7 +768,14 @@ function openModal(contentEl, options = {}) {
 
 // ---------- Picker Modal (Pure Minimalist Cards + Right-Click Sync) ----------
 
-function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
+function openPickerModal(existingNamesSet, onPick, onCatalogChanged, options = {}) {
+  const getEntryState = typeof options.getEntryState === "function"
+    ? options.getEntryState
+    : (name) => (existingNamesSet.has(normalizePath(name).toLowerCase()) ? "active" : null);
+  const getNodeCount = typeof options.getNodeCount === "function"
+    ? options.getNodeCount
+    : () => existingNamesSet.size;
+
   const wrap = document.createElement("div");
   wrap.style.display = "flex";
   wrap.style.flexDirection = "column";
@@ -550,7 +787,16 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
 
   const titleEl = document.createElement("div");
   titleEl.className = "hk-modal-title";
-  titleEl.textContent = "LoRA";
+  const titleText = document.createElement("span");
+  titleText.textContent = "LoRA";
+  const nodeCountPill = document.createElement("span");
+  nodeCountPill.className = "hk-modal-count";
+  const syncNodeCountPill = () => {
+    const cnt = getNodeCount();
+    nodeCountPill.textContent = `${cnt} in node`;
+  };
+  syncNodeCountPill();
+  titleEl.append(titleText, nodeCountPill);
 
   const headerRight = document.createElement("div");
   headerRight.className = "hk-modal-header-right";
@@ -832,6 +1078,22 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
     });
     foldersBar.appendChild(allChip);
 
+    const recentResolved = loadRecentNames()
+      .map((n) => findCatalogMeta(n))
+      .filter(Boolean);
+    if (recentResolved.length > 0 || activeFolder === "__RECENT__") {
+      const recentChip = document.createElement("button");
+      recentChip.type = "button";
+      recentChip.className = `hk-chip ${activeFolder === "__RECENT__" ? "is-active" : ""}`;
+      recentChip.textContent = `Recent (${recentResolved.length})`;
+      recentChip.addEventListener("click", () => {
+        activeFolder = "__RECENT__";
+        renderFolders();
+        resetAndRenderGrid();
+      });
+      foldersBar.appendChild(recentChip);
+    }
+
     if (folders.length > 1) {
       for (const folder of folders) {
         const chip = document.createElement("button");
@@ -854,8 +1116,9 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
     card.setAttribute("role", "button");
     card.tabIndex = 0;
     const normKey = normalizePath(item.name).toLowerCase();
-    const isAdded = existingNamesSet.has(normKey);
-    card.className = `hk-card${isAdded ? " is-selected" : ""}`;
+    const initialState = getEntryState(item.name);
+    const isAdded = initialState !== null;
+    card.className = `hk-card${initialState === "active" ? " is-selected" : ""}`;
 
     const cover = document.createElement("div");
     cover.className = "hk-card-cover";
@@ -879,12 +1142,21 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
     };
     renderCoverContent(item);
 
-    if (isAdded) {
-      const badge = document.createElement("span");
-      badge.className = "hk-card-badge";
-      badge.textContent = "Added";
-      cover.appendChild(badge);
-    }
+    const syncCardBadge = (st) => {
+      card.classList.toggle("is-selected", st === "active");
+      let badge = cover.querySelector(".hk-card-badge");
+      if (!st) {
+        badge?.remove();
+        return;
+      }
+      if (!badge) {
+        badge = document.createElement("span");
+        cover.appendChild(badge);
+      }
+      badge.className = `hk-card-badge${st === "inactive" ? " is-off" : ""}`;
+      badge.textContent = st === "inactive" ? "Off" : "Added";
+    };
+    syncCardBadge(initialState);
 
     const body = document.createElement("div");
     body.className = "hk-card-body";
@@ -953,21 +1225,15 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
     });
 
     const pickItem = () => {
-      const added = onPick(item);
-      if (added) {
+      const nextState = onPick(item);
+      const resolvedState = typeof nextState === "string" ? nextState : (nextState ? "active" : null);
+      if (resolvedState) {
         existingNamesSet.add(normKey);
-        card.classList.add("is-selected");
-        if (!cover.querySelector(".hk-card-badge")) {
-          const badge = document.createElement("span");
-          badge.className = "hk-card-badge";
-          badge.textContent = "Added";
-          cover.appendChild(badge);
-        }
       } else {
         existingNamesSet.delete(normKey);
-        card.classList.remove("is-selected");
-        cover.querySelector(".hk-card-badge")?.remove();
       }
+      syncCardBadge(resolvedState);
+      syncNodeCountPill();
     };
 
     card.addEventListener("click", pickItem);
@@ -1004,17 +1270,34 @@ function openPickerModal(existingNamesSet, onPick, onCatalogChanged) {
   };
 
   const resetAndRenderGrid = () => {
-    const q = query.trim().toLowerCase();
-    filteredItems = catalogState.items.filter((item) => {
-      const folderName = item.folder || "Root";
-      if (activeFolder !== "__ALL__" && folderName !== activeFolder) return false;
-      if (!q) return true;
-      return (
-        item.display_name.toLowerCase().includes(q) ||
-        item.norm_name.toLowerCase().includes(q) ||
-        (item.triggers || "").toLowerCase().includes(q)
-      );
-    });
+    const parsedQ = parseSearchQuery(query);
+    let sourcePool = catalogState.items;
+    if (activeFolder === "__RECENT__") {
+      const seenRecent = new Set();
+      sourcePool = [];
+      for (const recName of loadRecentNames()) {
+        const meta = findCatalogMeta(recName);
+        if (meta) {
+          const k = normalizePath(meta.name).toLowerCase();
+          if (!seenRecent.has(k)) {
+            seenRecent.add(k);
+            sourcePool.push(meta);
+          }
+        }
+      }
+    } else if (activeFolder !== "__ALL__") {
+      sourcePool = catalogState.items.filter((item) => (item.folder || "Root") === activeFolder);
+    }
+
+    if (parsedQ.include.length === 0 && parsedQ.exclude.length === 0) {
+      filteredItems = sourcePool.slice();
+    } else {
+      filteredItems = sourcePool
+        .map((item) => ({ item, score: scoreCatalogItem(item, parsedQ) }))
+        .filter((x) => x.score >= 0)
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.item);
+    }
 
     grid.innerHTML = "";
     renderedCount = 0;
@@ -1413,25 +1696,39 @@ function hideConfigWidget(widget) {
   }
 }
 
-function parseEntries(raw) {
+function parseLoraPayload(raw) {
   try {
     const parsed = JSON.parse(raw || "[]");
-    if (!Array.isArray(parsed)) return [];
-    return parsed
+    let triggerMode = "auto";
+    let rawItems = parsed;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      triggerMode = parsed.trigger_mode === "manual" ? "manual" : "auto";
+      rawItems = Array.isArray(parsed.items) ? parsed.items : (Array.isArray(parsed.loras) ? parsed.loras : []);
+    }
+    if (!Array.isArray(rawItems)) return { triggerMode, entries: [] };
+    const entries = rawItems
       .filter((it) => it && typeof it === "object" && it.name)
       .map((it) => {
         const sm = Number(it.strength_model ?? it.strength ?? 1.0);
         const sc = Number(it.strength_clip ?? sm);
+        const rawState = it.trigger_state && typeof it.trigger_state === "object" ? it.trigger_state : {};
+        const trigger_state = {};
+        for (const [k, v] of Object.entries(rawState)) {
+          const cleanKey = String(k || "").trim().replace(/\s+/g, " ").toLowerCase();
+          if (cleanKey) trigger_state[cleanKey] = Boolean(v);
+        }
         return {
           on: it.on !== false,
           name: String(it.name),
           strength_model: Number.isFinite(sm) ? sm : 1.0,
           strength_clip: Number.isFinite(sc) ? sc : Number.isFinite(sm) ? sm : 1.0,
           use_trigger: it.use_trigger !== false,
+          trigger_state,
         };
       });
+    return { triggerMode, entries };
   } catch {
-    return [];
+    return { triggerMode: "auto", entries: [] };
   }
 }
 
@@ -1442,13 +1739,19 @@ function mountLoRADeck(node) {
   if (!configWidget) return;
   hideConfigWidget(configWidget);
 
-  let entries = parseEntries(configWidget.value);
+  const initialPayload = parseLoraPayload(configWidget.value);
+  let triggerMode = initialPayload.triggerMode;
+  let entries = initialPayload.entries;
   let missingSet = new Set();
+  let expandedTriggers = new Set();
   let dragIndex = -1;
+  let flashKey = "";
+  let flashTimer = null;
 
   const root = document.createElement("div");
   root.className = "hk-root hk-deck";
 
+  // --- Toolbar ---
   const toolbar = document.createElement("div");
   toolbar.className = "hk-toolbar";
 
@@ -1463,7 +1766,22 @@ function mountLoRADeck(node) {
   const countLabel = document.createElement("span");
   countLabel.className = "hk-count";
 
-  tbLeft.append(masterSwitch, countLabel);
+  const trigModeSeg = document.createElement("div");
+  trigModeSeg.className = "hk-trig-mode";
+  trigModeSeg.title = "Trigger word mode: Auto loads all triggers (click tags to mute) · Manual loads only selected tags";
+
+  const autoModeBtn = document.createElement("button");
+  autoModeBtn.type = "button";
+  autoModeBtn.className = "hk-trig-mode-btn";
+  autoModeBtn.textContent = "Auto";
+
+  const manualModeBtn = document.createElement("button");
+  manualModeBtn.type = "button";
+  manualModeBtn.className = "hk-trig-mode-btn";
+  manualModeBtn.textContent = "Manual";
+
+  trigModeSeg.append(autoModeBtn, manualModeBtn);
+  tbLeft.append(masterSwitch, countLabel, trigModeSeg);
 
   const tbRight = document.createElement("div");
   tbRight.className = "hk-toolbar-right";
@@ -1477,11 +1795,44 @@ function mountLoRADeck(node) {
   const addBtn = document.createElement("button");
   addBtn.type = "button";
   addBtn.className = "hk-btn hk-btn-primary";
-  addBtn.innerHTML = `${ICONS.plus}<span>Add</span>`;
+  addBtn.innerHTML = `${ICONS.plus}<span>Gallery</span>`;
+  addBtn.title = "Open visual LoRA gallery";
 
   tbRight.append(refreshBtn, addBtn);
   toolbar.append(tbLeft, tbRight);
 
+  // --- Inline Quick Search & <lora:...> Syntax Bar ---
+  const quickBar = document.createElement("div");
+  quickBar.className = "hk-quick-bar";
+
+  const quickIcon = document.createElement("span");
+  quickIcon.className = "hk-quick-icon";
+  quickIcon.innerHTML = ICONS.search;
+
+  const quickInput = document.createElement("input");
+  quickInput.type = "text";
+  quickInput.className = "hk-quick-input";
+  quickInput.placeholder = "Quick add LoRA or paste <lora:name:1.0>...";
+  quickInput.autocomplete = "off";
+  quickInput.spellcheck = false;
+
+  quickBar.append(quickIcon, quickInput);
+
+  // --- Floating Autocomplete Popover (mounted on body to avoid node clipping) ---
+  const acPop = document.createElement("div");
+  acPop.className = "hk-ac-pop";
+  const acList = document.createElement("div");
+  acList.className = "hk-ac-list";
+  acPop.appendChild(acList);
+  document.body.appendChild(acPop);
+
+  acList.addEventListener("wheel", (ev) => ev.stopPropagation(), { passive: true });
+
+  let acItems = [];
+  let acSelectedIdx = -1;
+  let acVisible = false;
+
+  // --- LoRA List ---
   const listEl = document.createElement("div");
   listEl.className = "hk-list";
 
@@ -1495,17 +1846,365 @@ function mountLoRADeck(node) {
     { passive: true }
   );
 
-  root.append(toolbar, listEl);
+  // --- Trigger Output Summary Footer ---
+  const trigFooter = document.createElement("div");
+  trigFooter.className = "hk-trig-footer";
+
+  const trigFooterText = document.createElement("div");
+  trigFooterText.className = "hk-trig-footer-text";
+
+  const copyTrigBtn = document.createElement("button");
+  copyTrigBtn.type = "button";
+  copyTrigBtn.className = "hk-icon-btn";
+  copyTrigBtn.title = "Copy active trigger words";
+  copyTrigBtn.innerHTML = ICONS.copy;
+
+  trigFooter.append(trigFooterText, copyTrigBtn);
+  root.append(toolbar, quickBar, listEl, trigFooter);
 
   const commit = () => {
-    configWidget.value = JSON.stringify(entries);
+    const cleanItems = entries.map((e) => {
+      const out = {
+        on: e.on !== false,
+        name: e.name,
+        strength_model: e.strength_model,
+        strength_clip: e.strength_clip,
+        use_trigger: e.use_trigger !== false,
+      };
+      if (e.trigger_state && Object.keys(e.trigger_state).length > 0) {
+        out.trigger_state = e.trigger_state;
+      }
+      return out;
+    });
+    const payload = {
+      v: 2,
+      trigger_mode: triggerMode,
+      items: cleanItems,
+    };
+    configWidget.value = JSON.stringify(payload);
     node.setDirtyCanvas(true, true);
+  };
+
+  const getEntryState = (name) => {
+    const key = normalizePath(name).toLowerCase();
+    const found = entries.find((e) => normalizePath(e.name).toLowerCase() === key);
+    if (!found) return null;
+    return found.on ? "active" : "inactive";
+  };
+
+  const flashEntry = (name) => {
+    flashKey = normalizePath(name).toLowerCase();
+    if (flashTimer) window.clearTimeout(flashTimer);
+    flashTimer = window.setTimeout(() => {
+      flashKey = "";
+      listEl.querySelectorAll(".hk-row.is-flash").forEach((el) => el.classList.remove("is-flash"));
+    }, 900);
+  };
+
+  const addOrEnableEntry = (item, sm = 1.0, sc = null, replaceStrength = false) => {
+    const key = normalizePath(item.name).toLowerCase();
+    const existing = entries.find((e) => normalizePath(e.name).toLowerCase() === key);
+    recordRecentName(item.name);
+    if (existing) {
+      let changed = false;
+      if (!existing.on) {
+        existing.on = true;
+        changed = true;
+      }
+      if (replaceStrength) {
+        existing.strength_model = sm;
+        existing.strength_clip = sc !== null ? sc : sm;
+        changed = true;
+      }
+      flashEntry(item.name);
+      if (changed) {
+        commit();
+        render();
+        return "enabled";
+      }
+      render();
+      return "already";
+    }
+    entries.push({
+      on: true,
+      name: item.name,
+      strength_model: sm,
+      strength_clip: sc !== null ? sc : sm,
+      use_trigger: true,
+      trigger_state: {},
+    });
+    flashEntry(item.name);
+    commit();
+    render();
+    return "added";
+  };
+
+  const applySyntaxBatch = (rawText) => {
+    const parsedTags = parseLoraSyntaxTags(rawText);
+    if (parsedTags.length === 0) return false;
+    let added = 0;
+    let enabled = 0;
+    const unmatched = [];
+    for (const tag of parsedTags) {
+      const matched = resolveCatalogItemBySyntaxName(tag.rawName);
+      if (!matched) {
+        unmatched.push(tag.rawName);
+        continue;
+      }
+      const res = addOrEnableEntry(matched, tag.strength_model, tag.strength_clip, true);
+      if (res === "added") added += 1;
+      else enabled += 1;
+    }
+    const parts = [];
+    if (added > 0) parts.push(`${added} added`);
+    if (enabled > 0) parts.push(`${enabled} updated`);
+    if (unmatched.length > 0) parts.push(`${unmatched.length} not found`);
+    if (parts.length > 0) showToast(`LoRA syntax: ${parts.join(", ")}`);
+    return true;
+  };
+
+  const hideAc = () => {
+    if (!acVisible) return;
+    acVisible = false;
+    acSelectedIdx = -1;
+    acItems = [];
+    acPop.style.display = "none";
+    acList.innerHTML = "";
+    hideFloatingPreview();
+  };
+
+  const positionAc = () => {
+    const rect = quickInput.getBoundingClientRect();
+    if (rect.width <= 0 || rect.bottom <= 0 || rect.top >= window.innerHeight) {
+      hideAc();
+      return;
+    }
+    const margin = 8;
+    const width = Math.max(260, Math.min(420, Math.max(rect.width + 24, 300), window.innerWidth - margin * 2));
+    acPop.style.width = `${width}px`;
+    const popH = Math.min(300, acPop.offsetHeight || 220);
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+
+    let left = Math.min(Math.max(margin, rect.left), Math.max(margin, window.innerWidth - width - margin));
+    let top = rect.bottom + 4;
+    if (popH > spaceBelow && spaceAbove > spaceBelow) {
+      top = Math.max(margin, rect.top - Math.min(popH, spaceAbove) - 4);
+    }
+    acPop.style.left = `${left}px`;
+    acPop.style.top = `${top}px`;
+  };
+
+  const syncAcHighlight = (scrollIntoView = false) => {
+    const rows = acList.querySelectorAll(".hk-ac-item");
+    rows.forEach((el, idx) => {
+      const sel = idx === acSelectedIdx;
+      el.classList.toggle("is-selected", sel);
+      if (sel) {
+        if (scrollIntoView) el.scrollIntoView({ block: "nearest" });
+        const target = acItems[idx];
+        if (target?.kind === "lora" && target.item?.has_preview) {
+          showFloatingPreview(el, target.item.display_name, target.item.triggers || "", previewUrl(target.item.name));
+        } else {
+          hideFloatingPreview();
+        }
+      }
+    });
+  };
+
+  const acceptAcIndex = (idx) => {
+    const target = acItems[idx];
+    if (!target) return;
+    if (target.kind === "syntax") {
+      applySyntaxBatch(quickInput.value);
+      quickInput.value = "";
+      hideAc();
+      return;
+    }
+    if (target.kind === "lora") {
+      const res = addOrEnableEntry(target.item, 1.0, 1.0, false);
+      if (res === "added") showToast(`Added: ${target.item.display_name}`);
+      else if (res === "enabled") showToast(`Enabled: ${target.item.display_name}`);
+      else showToast(`Already active: ${target.item.display_name}`);
+      quickInput.value = "";
+      hideAc();
+      quickInput.focus();
+    }
+  };
+
+  const renderAc = () => {
+    const raw = quickInput.value;
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      hideAc();
+      return;
+    }
+
+    const syntaxTags = parseLoraSyntaxTags(trimmed);
+    const parsedQ = parseSearchQuery(trimmed);
+    acItems = [];
+
+    if (syntaxTags.length > 0) {
+      acItems.push({ kind: "syntax", count: syntaxTags.length });
+    } else {
+      const matches = catalogState.items
+        .map((item) => ({ item, score: scoreCatalogItem(item, parsedQ) }))
+        .filter((x) => x.score >= 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 30);
+      for (const m of matches) {
+        acItems.push({ kind: "lora", item: m.item });
+      }
+    }
+
+    acList.innerHTML = "";
+    if (acItems.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "hk-ac-empty";
+      empty.textContent = catalogState.loaded ? "No matching LoRAs" : "Loading catalog...";
+      acList.appendChild(empty);
+      acSelectedIdx = -1;
+    } else {
+      const frag = document.createDocumentFragment();
+      acItems.forEach((entryObj, idx) => {
+        const row = document.createElement("div");
+        row.className = "hk-ac-item";
+        row.addEventListener("mousedown", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+        });
+        row.addEventListener("mouseenter", () => {
+          acSelectedIdx = idx;
+          syncAcHighlight(false);
+        });
+        row.addEventListener("mouseleave", hideFloatingPreview);
+        row.addEventListener("click", () => acceptAcIndex(idx));
+
+        if (entryObj.kind === "syntax") {
+          const span = document.createElement("span");
+          span.className = "hk-ac-syntax";
+          span.textContent = `Apply ${entryObj.count} <lora:...> tag${entryObj.count > 1 ? "s" : ""} (Enter)`;
+          row.appendChild(span);
+        } else {
+          const item = entryObj.item;
+          const main = document.createElement("div");
+          main.className = "hk-ac-main";
+
+          const nm = document.createElement("div");
+          nm.className = "hk-ac-name";
+          nm.innerHTML = highlightQueryHtml(item.display_name, parsedQ.include);
+
+          const sub = document.createElement("div");
+          sub.className = "hk-ac-sub";
+          const subText = item.triggers
+            ? `${item.folder || "Root"} · ${item.triggers}`
+            : (item.folder || "Root");
+          sub.textContent = subText;
+
+          main.append(nm, sub);
+          row.appendChild(main);
+
+          const st = getEntryState(item.name);
+          if (st) {
+            const cue = document.createElement("span");
+            cue.className = `hk-ac-cue ${st === "active" ? "is-active" : "is-off"}`;
+            cue.textContent = st === "active" ? "Added" : "Off";
+            row.appendChild(cue);
+          }
+        }
+        frag.appendChild(row);
+      });
+      acList.appendChild(frag);
+      acSelectedIdx = 0;
+    }
+
+    acPop.style.display = "block";
+    acVisible = true;
+    positionAc();
+    if (acSelectedIdx >= 0) syncAcHighlight(false);
+  };
+
+  quickInput.addEventListener("focus", () => {
+    if (!catalogState.loaded) {
+      fetchCatalog(false).then(() => {
+        if (document.activeElement === quickInput && quickInput.value.trim()) renderAc();
+      });
+    } else if (quickInput.value.trim()) {
+      renderAc();
+    }
+  });
+  quickInput.addEventListener("input", renderAc);
+  quickInput.addEventListener("mousedown", (ev) => ev.stopPropagation());
+  quickInput.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+  quickInput.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      if (acVisible) hideAc();
+      else quickInput.blur();
+      return;
+    }
+    if (ev.key === "ArrowDown" && acVisible && acItems.length > 0) {
+      ev.preventDefault();
+      acSelectedIdx = (acSelectedIdx + 1) % acItems.length;
+      syncAcHighlight(true);
+      return;
+    }
+    if (ev.key === "ArrowUp" && acVisible && acItems.length > 0) {
+      ev.preventDefault();
+      acSelectedIdx = (acSelectedIdx - 1 + acItems.length) % acItems.length;
+      syncAcHighlight(true);
+      return;
+    }
+    if (ev.key === "Enter" || (ev.key === "Tab" && acVisible && acItems.length > 0)) {
+      ev.preventDefault();
+      if (parseLoraSyntaxTags(quickInput.value).length > 0) {
+        applySyntaxBatch(quickInput.value);
+        quickInput.value = "";
+        hideAc();
+        return;
+      }
+      if (acVisible && acSelectedIdx >= 0 && acSelectedIdx < acItems.length) {
+        acceptAcIndex(acSelectedIdx);
+      }
+    }
+  });
+  quickInput.addEventListener("blur", () => {
+    window.setTimeout(() => hideAc(), 140);
+  });
+
+  const onDocClick = (ev) => {
+    if (!acVisible) return;
+    if (ev.target instanceof Node && !acPop.contains(ev.target) && ev.target !== quickInput) {
+      hideAc();
+    }
+  };
+  document.addEventListener("mousedown", onDocClick);
+
+  const renderFooter = () => {
+    const summary = collectEffectiveTriggers(entries, triggerMode);
+    const modeLabel = triggerMode === "manual" ? "Manual" : "Auto";
+    if (summary.tokens.length > 0) {
+      trigFooterText.innerHTML = `<strong>Triggers (${summary.tokens.length}/${summary.totalAvailable} · ${modeLabel}):</strong> ${escapeHtml(summary.text)}`;
+      trigFooterText.title = summary.text;
+      copyTrigBtn.disabled = false;
+    } else if (summary.totalAvailable > 0) {
+      trigFooterText.textContent = `Triggers (0/${summary.totalAvailable} · ${modeLabel}) · Click T pill on a row to pick`;
+      trigFooterText.title = "";
+      copyTrigBtn.disabled = true;
+    } else {
+      trigFooterText.textContent = `Triggers · ${modeLabel}`;
+      trigFooterText.title = "";
+      copyTrigBtn.disabled = true;
+    }
   };
 
   const render = () => {
     const activeCount = entries.filter((e) => e.on).length;
     countLabel.textContent = `${activeCount} / ${entries.length}`;
     masterSwitch.className = `hk-switch ${entries.length > 0 && activeCount > 0 ? "is-on" : ""}`;
+    autoModeBtn.classList.toggle("is-active", triggerMode !== "manual");
+    manualModeBtn.classList.toggle("is-active", triggerMode === "manual");
 
     listEl.innerHTML = "";
     if (entries.length === 0) {
@@ -1514,22 +2213,29 @@ function mountLoRADeck(node) {
       const quickAdd = document.createElement("button");
       quickAdd.type = "button";
       quickAdd.className = "hk-btn hk-btn-primary";
-      quickAdd.innerHTML = `${ICONS.plus}<span>Add LoRA</span>`;
+      quickAdd.innerHTML = `${ICONS.plus}<span>Browse Gallery</span>`;
       quickAdd.addEventListener("click", openPicker);
       empty.appendChild(quickAdd);
       listEl.appendChild(empty);
+      renderFooter();
       return;
     }
 
     const frag = document.createDocumentFragment();
     entries.forEach((entry, idx) => {
       const meta = findCatalogMeta(entry.name);
+      const normKey = normalizePath(entry.name).toLowerCase();
       const isMissing =
         (catalogState.loaded && !meta) ||
-        missingSet.has(normalizePath(entry.name).toLowerCase());
+        missingSet.has(normKey);
+      const trigInfo = evaluateEntryTriggers(entry, meta, triggerMode);
+      const isDrawerOpen = expandedTriggers.has(normKey);
+
+      const rowWrap = document.createElement("div");
+      rowWrap.className = "hk-row-wrap";
 
       const row = document.createElement("div");
-      row.className = `hk-row${entry.on ? "" : " is-disabled"}${isMissing ? " is-missing" : ""}`;
+      row.className = `hk-row${entry.on ? "" : " is-disabled"}${isMissing ? " is-missing" : ""}${flashKey === normKey ? " is-flash" : ""}`;
       row.draggable = true;
 
       row.addEventListener("dragstart", (ev) => {
@@ -1615,12 +2321,31 @@ function mountLoRADeck(node) {
         nameLine.appendChild(miss);
       }
 
+      if (trigInfo.totalCount > 0) {
+        const trigPill = document.createElement("button");
+        trigPill.type = "button";
+        const pillOn = entry.use_trigger !== false && trigInfo.selectedCount > 0;
+        trigPill.className = `hk-trig-pill${pillOn ? " is-on" : ""}${isDrawerOpen ? " is-open" : ""}`;
+        trigPill.textContent = entry.use_trigger === false
+          ? "T off"
+          : `T ${trigInfo.selectedCount}/${trigInfo.totalCount}`;
+        trigPill.title = "Click to toggle individual trigger words";
+        trigPill.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (expandedTriggers.has(normKey)) expandedTriggers.delete(normKey);
+          else expandedTriggers.add(normKey);
+          render();
+        });
+        nameLine.appendChild(trigPill);
+      }
+
       const subSpan = document.createElement("div");
       subSpan.className = "hk-sub";
       const splitClip = Math.abs(entry.strength_model - entry.strength_clip) > 1e-4;
-      if (meta?.triggers && entry.use_trigger !== false) {
-        subSpan.textContent = meta.triggers;
-        subSpan.title = meta.triggers;
+      const activeWords = trigInfo.tokens.filter((t) => t.on).map((t) => t.text).join(", ");
+      if (entry.use_trigger !== false && activeWords) {
+        subSpan.textContent = activeWords;
+        subSpan.title = activeWords;
       } else if (splitClip) {
         subSpan.textContent = `CLIP ${entry.strength_clip.toFixed(2)}`;
       } else {
@@ -1656,6 +2381,7 @@ function mountLoRADeck(node) {
         applyStrength(Number.isFinite(n) ? n : entry.strength_model);
       });
       valInput.addEventListener("keydown", (ev) => {
+        ev.stopPropagation();
         if (ev.key === "Enter") valInput.blur();
       });
 
@@ -1672,7 +2398,7 @@ function mountLoRADeck(node) {
 
       const trigBtn = document.createElement("button");
       trigBtn.type = "button";
-      const hasActiveTrigger = Boolean(meta?.triggers) && entry.use_trigger !== false;
+      const hasActiveTrigger = trigInfo.selectedCount > 0 && entry.use_trigger !== false;
       trigBtn.className = `hk-icon-btn ${hasActiveTrigger ? "is-active" : ""}`;
       trigBtn.title = "Triggers, CLIP strength & Civitai sync";
       trigBtn.innerHTML = ICONS.tag;
@@ -1696,6 +2422,7 @@ function mountLoRADeck(node) {
       removeBtn.innerHTML = ICONS.close;
       removeBtn.addEventListener("click", () => {
         hideFloatingPreview();
+        expandedTriggers.delete(normKey);
         entries.splice(idx, 1);
         commit();
         render();
@@ -1703,13 +2430,112 @@ function mountLoRADeck(node) {
 
       actions.append(trigBtn, removeBtn);
       row.append(handle, sw, thumb, metaBox, stepper, actions);
-      frag.appendChild(row);
+      rowWrap.appendChild(row);
+
+      // --- Collapsible Per-Trigger-Word Chips Drawer ---
+      if (isDrawerOpen && trigInfo.totalCount > 0) {
+        const drawer = document.createElement("div");
+        drawer.className = "hk-trig-drawer";
+
+        const dHead = document.createElement("div");
+        dHead.className = "hk-trig-drawer-head";
+
+        const dLeft = document.createElement("div");
+        dLeft.className = "hk-trig-drawer-left";
+        const emitSw = document.createElement("button");
+        emitSw.type = "button";
+        emitSw.className = `hk-switch ${entry.use_trigger !== false ? "is-on" : ""}`;
+        emitSw.title = "Enable/disable triggers for this LoRA";
+        emitSw.addEventListener("click", () => {
+          entry.use_trigger = entry.use_trigger === false;
+          commit();
+          render();
+        });
+        const emitTxt = document.createElement("span");
+        emitTxt.textContent = entry.use_trigger === false ? "LoRA triggers muted" : "Triggers";
+        dLeft.append(emitSw, emitTxt);
+
+        const dRight = document.createElement("div");
+        dRight.className = "hk-trig-drawer-right";
+
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = "hk-mini-btn";
+        allBtn.textContent = "All";
+        allBtn.addEventListener("click", () => {
+          entry.use_trigger = true;
+          if (!entry.trigger_state) entry.trigger_state = {};
+          for (const t of trigInfo.tokens) {
+            if (triggerMode === "manual") entry.trigger_state[t.key] = true;
+            else delete entry.trigger_state[t.key];
+          }
+          commit();
+          render();
+        });
+
+        const noneBtn = document.createElement("button");
+        noneBtn.type = "button";
+        noneBtn.className = "hk-mini-btn";
+        noneBtn.textContent = "None";
+        noneBtn.addEventListener("click", () => {
+          if (!entry.trigger_state) entry.trigger_state = {};
+          for (const t of trigInfo.tokens) {
+            if (triggerMode === "manual") delete entry.trigger_state[t.key];
+            else entry.trigger_state[t.key] = false;
+          }
+          commit();
+          render();
+        });
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "hk-mini-btn";
+        editBtn.textContent = "Edit";
+        editBtn.addEventListener("click", () => trigBtn.click());
+
+        dRight.append(allBtn, noneBtn, editBtn);
+        dHead.append(dLeft, dRight);
+
+        const chips = document.createElement("div");
+        chips.className = "hk-trig-chips";
+        for (const tok of trigInfo.tokens) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          const chipActive = entry.use_trigger !== false && tok.on;
+          chip.className = `hk-trig-chip ${chipActive ? "is-on" : "is-off"}`;
+          chip.textContent = tok.text;
+          chip.title = chipActive ? "Click to mute trigger word" : "Click to include trigger word";
+          chip.addEventListener("click", () => {
+            if (entry.use_trigger === false) {
+              entry.use_trigger = true;
+            }
+            if (!entry.trigger_state) entry.trigger_state = {};
+            const nextOn = !tok.on;
+            const defaultOn = triggerMode !== "manual";
+            if (nextOn === defaultOn) {
+              delete entry.trigger_state[tok.key];
+            } else {
+              entry.trigger_state[tok.key] = nextOn;
+            }
+            commit();
+            render();
+          });
+          chips.appendChild(chip);
+        }
+
+        drawer.append(dHead, chips);
+        rowWrap.appendChild(drawer);
+      }
+
+      frag.appendChild(rowWrap);
     });
 
     listEl.appendChild(frag);
+    renderFooter();
   };
 
   const openPicker = async () => {
+    hideAc();
     await fetchCatalog(false);
     const existing = new Set(entries.map((e) => normalizePath(e.name).toLowerCase()));
     openPickerModal(
@@ -1718,25 +2544,60 @@ function mountLoRADeck(node) {
         const key = normalizePath(item.name).toLowerCase();
         const existingIdx = entries.findIndex((e) => normalizePath(e.name).toLowerCase() === key);
         if (existingIdx >= 0) {
+          if (!entries[existingIdx].on) {
+            entries[existingIdx].on = true;
+            recordRecentName(item.name);
+            commit();
+            render();
+            return "active";
+          }
           entries.splice(existingIdx, 1);
+          expandedTriggers.delete(key);
           commit();
           render();
-          return false;
+          return null;
         }
+        recordRecentName(item.name);
         entries.push({
           on: true,
           name: item.name,
           strength_model: 1.0,
           strength_clip: 1.0,
           use_trigger: true,
+          trigger_state: {},
         });
         commit();
         render();
-        return true;
+        return "active";
       },
-      () => render()
+      () => render(),
+      {
+        getEntryState,
+        getNodeCount: () => entries.filter((e) => e.on).length,
+      }
     );
   };
+
+  autoModeBtn.addEventListener("click", () => {
+    if (triggerMode === "auto") return;
+    triggerMode = "auto";
+    commit();
+    render();
+    showToast("Triggers: Auto mode");
+  });
+
+  manualModeBtn.addEventListener("click", () => {
+    if (triggerMode === "manual") return;
+    triggerMode = "manual";
+    commit();
+    render();
+    showToast("Triggers: Manual mode");
+  });
+
+  copyTrigBtn.addEventListener("click", () => {
+    const summary = collectEffectiveTriggers(entries, triggerMode);
+    if (summary.text) copyText(summary.text, "Active triggers copied");
+  });
 
   masterSwitch.addEventListener("click", () => {
     if (entries.length === 0) return;
@@ -1758,26 +2619,32 @@ function mountLoRADeck(node) {
     serialize: false,
     hideOnZoom: false,
     onDraw: () => {
-      const availW = Math.max(180, (node.size?.[0] || 400) - 20);
+      const availW = Math.max(180, (node.size?.[0] || 420) - 20);
       if (domWidget.width && domWidget.width > availW + 2) domWidget.width = availW;
       root.style.maxWidth = `${availW}px`;
+      if (acVisible) positionAc();
     },
   });
   domWidget.serialize = false;
 
-  if (!node.size || node.size[0] < 380 || node.size[1] < 240) {
-    node.setSize([Math.max(420, node.size?.[0] || 0), Math.max(300, node.size?.[1] || 0)]);
+  if (!node.size || node.size[0] < 400 || node.size[1] < 280) {
+    node.setSize([Math.max(430, node.size?.[0] || 0), Math.max(330, node.size?.[1] || 0)]);
   }
 
   const origRemoved = node.onRemoved;
   node.onRemoved = function () {
+    hideAc();
+    document.removeEventListener("mousedown", onDocClick);
+    acPop.remove();
     hideFloatingPreview();
     closeContextMenu();
     return origRemoved?.apply(this, arguments);
   };
 
   node._hkReloadFromWidget = () => {
-    entries = parseEntries(configWidget.value);
+    const next = parseLoraPayload(configWidget.value);
+    triggerMode = next.triggerMode;
+    entries = next.entries;
     render();
   };
 

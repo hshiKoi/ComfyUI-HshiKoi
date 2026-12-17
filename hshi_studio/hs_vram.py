@@ -42,7 +42,18 @@ def _query_vram_gb() -> Optional[Tuple[float, float, float]]:
         return None
 
 
+def _sync_cuda() -> None:
+    if torch.cuda.is_available():
+        try:
+            torch.cuda.synchronize()
+        except Exception:
+            pass
+
+
 def _soft_empty_cache() -> None:
+    # Always collect Python cyclic references BEFORE flushing CUDA allocator blocks.
+    gc.collect()
+    _sync_cuda()
     if model_management is not None and hasattr(model_management, "soft_empty_cache"):
         model_management.soft_empty_cache()
     elif torch.cuda.is_available():
@@ -88,17 +99,18 @@ class HshiVRAMGuard:
         action_label = "Cache trimmed"
 
         if policy == "auto_threshold":
-            if before is not None and before[1] < float(min_free_gb):
+            # First reclaim fragmented allocator blocks so we never trigger needless model reloads.
+            _soft_empty_cache()
+            mid = _query_vram_gb()
+            check = mid if mid is not None else before
+            if check is not None and check[1] < float(min_free_gb):
                 _unload_models()
                 _soft_empty_cache()
-                gc.collect()
                 action_label = f"Unloaded (< {min_free_gb:.1f} GB free)"
             else:
-                _soft_empty_cache()
                 action_label = "Models kept (healthy)"
         elif policy == "cache_only":
             _soft_empty_cache()
-            gc.collect()
             action_label = "Cache cleared"
         elif policy == "unload_models":
             _unload_models()
@@ -107,12 +119,12 @@ class HshiVRAMGuard:
         elif policy == "deep_clean":
             _unload_models()
             _soft_empty_cache()
-            gc.collect()
             if torch.cuda.is_available() and hasattr(torch.cuda, "ipc_collect"):
                 try:
                     torch.cuda.ipc_collect()
                 except Exception:
                     pass
+            _soft_empty_cache()
             action_label = "Deep cleaned"
 
         after = _query_vram_gb()

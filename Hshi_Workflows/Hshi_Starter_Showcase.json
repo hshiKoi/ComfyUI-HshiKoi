@@ -2,13 +2,13 @@
   "id": "9fe2c18a-aa5d-4d42-884c-25e437f486ad",
   "revision": 0,
   "last_node_id": 27,
-  "last_link_id": 43,
+  "last_link_id": 45,
   "nodes": [
     {
       "id": 1,
       "type": "HshiGroupSwitch",
       "pos": [
-        -380,
+        -370,
         0
       ],
       "size": [
@@ -41,7 +41,7 @@
       "id": 2,
       "type": "MarkdownNote",
       "pos": [
-        -380,
+        -370,
         216
       ],
       "size": [
@@ -66,7 +66,7 @@
       "id": 3,
       "type": "MarkdownNote",
       "pos": [
-        -380,
+        -370,
         636
       ],
       "size": [
@@ -91,7 +91,7 @@
       "id": 4,
       "type": "CheckpointLoaderSimple",
       "pos": [
-        28,
+        82,
         0
       ],
       "size": [
@@ -124,7 +124,8 @@
             11,
             19,
             30,
-            37
+            37,
+            45
           ]
         }
       ],
@@ -140,7 +141,7 @@
       "id": 5,
       "type": "HshiLoRALoader",
       "pos": [
-        28,
+        82,
         158
       ],
       "size": [
@@ -205,7 +206,7 @@
       "id": 6,
       "type": "HshiPromptComposer",
       "pos": [
-        424,
+        500,
         0
       ],
       "size": [
@@ -289,7 +290,7 @@
       "id": 7,
       "type": "HshiCanvasSize",
       "pos": [
-        902,
+        1022,
         0
       ],
       "size": [
@@ -347,7 +348,7 @@
       "id": 8,
       "type": "HshiSeed",
       "pos": [
-        902,
+        1022,
         262
       ],
       "size": [
@@ -380,7 +381,7 @@
       "id": 9,
       "type": "KSampler",
       "pos": [
-        902,
+        1022,
         432
       ],
       "size": [
@@ -425,8 +426,7 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            10,
-            12
+            10
           ]
         }
       ],
@@ -449,7 +449,7 @@
       "id": 10,
       "type": "VAEDecode",
       "pos": [
-        902,
+        1022,
         848
       ],
       "size": [
@@ -477,7 +477,8 @@
           "type": "IMAGE",
           "links": [
             22,
-            24
+            24,
+            44
           ]
         }
       ],
@@ -492,7 +493,7 @@
       "id": 11,
       "type": "HshiLatentUpscale",
       "pos": [
-        1198,
+        1340,
         0
       ],
       "size": [
@@ -507,19 +508,19 @@
           "name": "samples",
           "type": "LATENT",
           "shape": 7,
-          "link": 12
+          "link": null
         },
         {
           "name": "image",
           "type": "IMAGE",
           "shape": 7,
-          "link": null
+          "link": 44
         },
         {
           "name": "vae",
           "type": "VAE",
           "shape": 7,
-          "link": null
+          "link": 45
         }
       ],
       "outputs": [
@@ -552,7 +553,7 @@
       "widgets_values": [
         "scale_by",
         1.5,
-        "bislerp",
+        "lanczos",
         32
       ],
       "title": "Hshi Scale"
@@ -561,7 +562,7 @@
       "id": 12,
       "type": "KSampler",
       "pos": [
-        1198,
+        1340,
         242
       ],
       "size": [
@@ -617,11 +618,11 @@
       "widgets_values": [
         0,
         "fixed",
-        12,
+        16,
         6.0,
         "dpmpp_2m_sde",
         "karras",
-        0.45
+        0.42
       ],
       "title": "KSampler"
     },
@@ -629,7 +630,7 @@
       "id": 13,
       "type": "VAEDecode",
       "pos": [
-        1198,
+        1340,
         658
       ],
       "size": [
@@ -671,7 +672,7 @@
       "id": 14,
       "type": "HshiVRAMGuard",
       "pos": [
-        1494,
+        1658,
         0
       ],
       "size": [
@@ -715,7 +716,7 @@
       "id": 15,
       "type": "HshiFinishGrade",
       "pos": [
-        1494,
+        1658,
         212
       ],
       "size": [
@@ -752,12 +753,12 @@
         "Node name for S&R": "HshiFinishGrade"
       },
       "widgets_values": [
-        0.08,
         0.04,
-        0.16,
-        0.8,
+        0.04,
+        0.18,
+        0.65,
         "oklab",
-        0.2
+        0.15
       ],
       "title": "Hshi Finish"
     },
@@ -765,7 +766,7 @@
       "id": 16,
       "type": "HshiImageCompare",
       "pos": [
-        1790,
+        1976,
         0
       ],
       "size": [
@@ -780,13 +781,13 @@
           "name": "image_a",
           "type": "IMAGE",
           "shape": 7,
-          "link": 23
+          "link": 24
         },
         {
           "name": "image_b",
           "type": "IMAGE",
           "shape": 7,
-          "link": 24
+          "link": 23
         }
       ],
       "outputs": [
@@ -806,7 +807,7 @@
       "id": 17,
       "type": "HshiSaveMedia",
       "pos": [
-        2276,
+        2484,
         0
       ],
       "size": [
@@ -856,7 +857,7 @@
       "id": 18,
       "type": "LoadImage",
       "pos": [
-        902,
+        1022,
         1038
       ],
       "size": [
@@ -895,7 +896,7 @@
       "id": 19,
       "type": "HshiBatchLoader",
       "pos": [
-        902,
+        1022,
         1384
       ],
       "size": [
@@ -967,7 +968,7 @@
       "id": 20,
       "type": "HshiCanvasSize",
       "pos": [
-        902,
+        1022,
         1720
       ],
       "size": [
@@ -1027,7 +1028,7 @@
       "id": 21,
       "type": "VAEEncode",
       "pos": [
-        1198,
+        1340,
         1038
       ],
       "size": [
@@ -1069,7 +1070,7 @@
       "id": 22,
       "type": "HshiSeed",
       "pos": [
-        1198,
+        1340,
         1164
       ],
       "size": [
@@ -1101,7 +1102,7 @@
       "id": 23,
       "type": "KSampler",
       "pos": [
-        1198,
+        1340,
         1334
       ],
       "size": [
@@ -1169,7 +1170,7 @@
       "id": 24,
       "type": "VAEDecode",
       "pos": [
-        1198,
+        1340,
         1750
       ],
       "size": [
@@ -1211,7 +1212,7 @@
       "id": 25,
       "type": "HshiFinishGrade",
       "pos": [
-        1494,
+        1658,
         1038
       ],
       "size": [
@@ -1261,7 +1262,7 @@
       "id": 26,
       "type": "HshiImageCompare",
       "pos": [
-        1790,
+        1976,
         1038
       ],
       "size": [
@@ -1276,13 +1277,13 @@
           "name": "image_a",
           "type": "IMAGE",
           "shape": 7,
-          "link": 40
+          "link": 41
         },
         {
           "name": "image_b",
           "type": "IMAGE",
           "shape": 7,
-          "link": 41
+          "link": 40
         }
       ],
       "outputs": [
@@ -1302,7 +1303,7 @@
       "id": 27,
       "type": "HshiSaveMedia",
       "pos": [
-        2276,
+        2484,
         1038
       ],
       "size": [
@@ -1439,14 +1440,6 @@
       "VAE"
     ],
     [
-      12,
-      9,
-      0,
-      11,
-      0,
-      "LATENT"
-    ],
-    [
       13,
       5,
       0,
@@ -1531,7 +1524,7 @@
       15,
       0,
       16,
-      0,
+      1,
       "IMAGE"
     ],
     [
@@ -1539,7 +1532,7 @@
       10,
       0,
       16,
-      1,
+      0,
       "IMAGE"
     ],
     [
@@ -1667,7 +1660,7 @@
       25,
       0,
       26,
-      0,
+      1,
       "IMAGE"
     ],
     [
@@ -1675,7 +1668,7 @@
       20,
       1,
       26,
-      1,
+      0,
       "IMAGE"
     ],
     [
@@ -1693,6 +1686,22 @@
       27,
       1,
       "STRING"
+    ],
+    [
+      44,
+      10,
+      0,
+      11,
+      1,
+      "IMAGE"
+    ],
+    [
+      45,
+      4,
+      2,
+      11,
+      2,
+      "VAE"
     ]
   ],
   "groups": [
@@ -1702,7 +1711,7 @@
       "bounding": [
         -394,
         -66,
-        388,
+        408,
         990
       ],
       "color": "#3f5159",
@@ -1712,9 +1721,9 @@
       "id": 2,
       "title": "Models & Prompt",
       "bounding": [
-        14,
+        58,
         -66,
-        854,
+        896,
         970
       ],
       "color": "#3f789e",
@@ -1724,9 +1733,9 @@
       "id": 3,
       "title": "Txt2Img",
       "bounding": [
-        888,
+        998,
         -66,
-        1842,
+        1950,
         1010
       ],
       "color": "#3f789e",
@@ -1736,9 +1745,9 @@
       "id": 4,
       "title": "Img2Img",
       "bounding": [
-        888,
+        998,
         972,
-        1842,
+        1950,
         990
       ],
       "color": "#4b285b",

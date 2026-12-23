@@ -185,9 +185,13 @@ function mountDualPromptUI(node) {
 
   const applyLayout = () => {
     const showNeg = Boolean(cfg.show_negative);
+    const hasNegText = (negArea.value || "").trim().length > 0;
     divider2.style.display = showNeg ? "flex" : "none";
     negPane.style.display = showNeg ? "flex" : "none";
     negToggleBtn.textContent = showNeg ? "Neg ✓" : "+ Neg";
+    negToggleBtn.title = !showNeg && hasNegText
+      ? "Show Negative Prompt pane (contains text)"
+      : "Toggle Negative Prompt pane";
     negToggleBtn.classList.toggle("is-active", showNeg);
 
     const minMain = 0.22;
@@ -220,11 +224,22 @@ function mountDualPromptUI(node) {
   };
 
   const syncFromWidgets = () => {
+    let hasExplicitShowNeg = false;
+    try {
+      const parsedRaw = JSON.parse(cfgWidget?.value || "{}");
+      hasExplicitShowNeg = Boolean(
+        parsedRaw &&
+          typeof parsedRaw === "object" &&
+          Object.prototype.hasOwnProperty.call(parsedRaw, "show_negative")
+      );
+    } catch {
+      hasExplicitShowNeg = false;
+    }
     cfg = parseConfig(cfgWidget?.value);
     baseArea.value = String(baseWidget.value ?? "");
     sceneArea.value = String(sceneWidget.value ?? "");
     negArea.value = String(negWidget?.value ?? "");
-    if (negArea.value.trim().length > 0 && !cfg.show_negative) {
+    if (!hasExplicitShowNeg && negArea.value.trim().length > 0 && !cfg.show_negative) {
       cfg.show_negative = true;
     }
     applyLayout();

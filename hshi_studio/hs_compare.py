@@ -15,6 +15,35 @@ except ImportError:  # pragma: no cover - headless test fallback
     folder_paths = None  # type: ignore
 
 
+def compute_workflow_sig(extra_pnginfo: Any) -> str:
+    """Compute a deterministic 8-hex FNV-1a signature from workflow nodes (matches JS side)."""
+    if not isinstance(extra_pnginfo, dict):
+        return ""
+    wf = extra_pnginfo.get("workflow")
+    if not isinstance(wf, dict):
+        return ""
+    nodes = wf.get("nodes")
+    if not isinstance(nodes, list) or not nodes:
+        return ""
+    parts: List[str] = []
+    for item in nodes:
+        if not isinstance(item, dict):
+            continue
+        nid = item.get("id")
+        ntype = item.get("type")
+        if nid is not None and ntype:
+            parts.append(f"{nid}:{ntype}")
+    if not parts:
+        return ""
+    parts.sort()
+    raw = "|".join(parts)
+    h = 2166136261
+    for ch in raw:
+        h ^= ord(ch)
+        h = (h * 16777619) & 0xFFFFFFFF
+    return f"{h:08x}"
+
+
 def _save_temp_preview(
     tensor: Optional[torch.Tensor],
     tag: str,
@@ -73,22 +102,36 @@ class HshiImageCompare:
                 "image_a": ("IMAGE",),
                 "image_b": ("IMAGE",),
             },
+            "hidden": {
+                "extra_pnginfo": "EXTRA_PNGINFO",
+                "unique_id": "UNIQUE_ID",
+            },
         }
 
     def compare(
         self,
         image_a: Optional[torch.Tensor] = None,
         image_b: Optional[torch.Tensor] = None,
+        extra_pnginfo: Any = None,
+        unique_id: Any = None,
     ) -> Dict[str, Any]:
         a_items, a_size = _save_temp_preview(image_a, "a", self._prefix)
         b_items, b_size = _save_temp_preview(image_b, "b", self._prefix)
         passthrough = image_a if image_a is not None else image_b
+        wf_sig = compute_workflow_sig(extra_pnginfo)
 
         return {
             "ui": {
                 "a_images": a_items,
                 "b_images": b_items,
-                "meta": [{"a_size": a_size, "b_size": b_size}],
+                "meta": [
+                    {
+                        "a_size": a_size,
+                        "b_size": b_size,
+                        "wf_sig": wf_sig,
+                        "node_id": str(unique_id) if unique_id is not None else "",
+                    }
+                ],
             },
             "result": (passthrough,),
         }

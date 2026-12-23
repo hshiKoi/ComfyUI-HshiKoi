@@ -12,7 +12,7 @@ import weakref
 from pathlib import Path
 from typing import Any, Deque, Dict, Iterable, List, Optional, Set, Tuple
 
-from .hs_civitai import resolve_autov2_hash
+from .hs_civitai import prewarm_autov2_hash_async, resolve_autov2_hash
 
 try:
     import torch  # type: ignore
@@ -156,22 +156,38 @@ def _format_num(val: Any) -> str:
     return f"{f:.4f}".rstrip("0").rstrip(".")
 
 
-def _resolve_folder_file(name: str, categories: Tuple[str, ...]) -> Optional[Path]:
-    if not name or not isinstance(name, str):
+def _resolve_in_category(full: Optional[str], cat: str) -> Optional[Path]:
+    if not full or folder_paths is None:
         return None
-    cand = Path(name)
-    if cand.is_file():
-        return cand.resolve()
-    if folder_paths is None:
+    try:
+        resolved = Path(full).resolve(strict=True)
+        if not resolved.is_file():
+            return None
+        roots = folder_paths.get_folder_paths(cat) or []
+    except Exception:
+        return None
+    for root_str in roots:
+        try:
+            root = Path(root_str).resolve()
+            if resolved.is_relative_to(root):
+                return resolved
+        except Exception:
+            continue
+    return None
+
+
+def _resolve_folder_file(name: str, categories: Tuple[str, ...]) -> Optional[Path]:
+    if not name or not isinstance(name, str) or folder_paths is None:
         return None
     for cat in categories:
         try:
             full = folder_paths.get_full_path(cat, name)
-            if full and os.path.isfile(full):
-                return Path(full).resolve()
+            verified = _resolve_in_category(full, cat)
+            if verified is not None:
+                return verified
         except Exception:
             continue
-    # Fallback normalized slash match
+    # Fallback normalized slash match restricted to registered folder_paths entries
     norm = name.replace("\\", "/").lower()
     base = os.path.basename(norm)
     for cat in categories:
@@ -184,8 +200,9 @@ def _resolve_folder_file(name: str, categories: Tuple[str, ...]) -> Optional[Pat
             if item_norm == norm or os.path.basename(item_norm) == base:
                 try:
                     full = folder_paths.get_full_path(cat, item)
-                    if full and os.path.isfile(full):
-                        return Path(full).resolve()
+                    verified = _resolve_in_category(full, cat)
+                    if verified is not None:
+                        return verified
                 except Exception:
                     continue
     return None
@@ -324,6 +341,10 @@ def set_model_origin(model: Any, path_str: str) -> None:
         return
     lineage["model_path"] = str(path_str)
     lineage["model_name"] = sanitize_alias(str(path_str))
+    try:
+        prewarm_autov2_hash_async(str(path_str))
+    except Exception:
+        pass
 
 
 def record_lora_on_model(
@@ -356,6 +377,10 @@ def record_lora_on_model(
         ):
             return
     loras.append(entry)
+    try:
+        prewarm_autov2_hash_async(entry["path"])
+    except Exception:
+        pass
 
 
 def set_explicit_lora_hint(path_str: Optional[str]) -> None:

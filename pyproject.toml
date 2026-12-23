@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-hshikoi"
-description = "Minimalist, zero-dependency ComfyUI studio suite by HshiKoi: visual LoRA deck, dual-pane prompt composer, multi-architecture canvas & latent builder, unified upscaler, skin-safe OKLab/MKL finishing, native canvas A/B compare, smart saver, group switch, seed, batch loader, and VRAM guard."
-version = "2.1.2"
+description = "Minimalist, zero-dependency ComfyUI studio suite by HshiKoi: visual LoRA deck, dual-pane prompt composer, multi-reference Qwen Image Edit encoder, multi-architecture canvas & latent builder, unified upscaler, skin-safe OKLab/MKL finishing, native canvas A/B compare, smart saver, group switch, seed, batch loader, and VRAM guard."
+version = "2.2.0"
 license = { file = "LICENSE" }
 dependencies = []
 

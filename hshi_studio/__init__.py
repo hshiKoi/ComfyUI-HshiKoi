@@ -8,6 +8,7 @@ from .hs_finish import HshiFinishGrade
 from .hs_groups import HshiGroupSwitch
 from .hs_lora import HshiLoRALoader
 from .hs_prompt import HshiPromptComposer
+from .hs_qwen import HshiQwenEdit
 from .hs_save import HshiSaveMedia
 from .hs_scale import HshiLatentUpscale
 from .hs_seed import HshiSeed
@@ -25,6 +26,7 @@ NODE_CLASS_MAPPINGS = {
     "HshiSeed": HshiSeed,
     "HshiBatchLoader": HshiBatchLoader,
     "HshiVRAMGuard": HshiVRAMGuard,
+    "HshiQwenEdit": HshiQwenEdit,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -39,6 +41,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "HshiSeed": "Hshi Seed",
     "HshiBatchLoader": "Hshi Batch",
     "HshiVRAMGuard": "Hshi VRAM",
+    "HshiQwenEdit": "Hshi Qwen Edit",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

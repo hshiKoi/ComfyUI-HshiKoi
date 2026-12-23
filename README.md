@@ -5,10 +5,10 @@
 # ComfyUI-HshiKoi
 
 **Minimalist, zero-dependency studio node suite for ComfyUI.**  
-Clean native UI · Zero `pip` bloat · 11 focused nodes that replace heavy multi-pack stacks.
+Clean native UI · Zero `pip` bloat · 12 focused nodes that replace heavy multi-pack stacks.
 
 <p>
-  <a href="https://github.com/hshiKoi/ComfyUI-HshiKoi/releases"><img src="https://img.shields.io/badge/Version-v2.1.2-3B82F6?style=flat-square" alt="Version v2.1.2" /></a>
+  <a href="https://github.com/hshiKoi/ComfyUI-HshiKoi/releases"><img src="https://img.shields.io/badge/Version-v2.2.0-3B82F6?style=flat-square" alt="Version v2.2.0" /></a>
   <a href="https://registry.comfy.org/publishers/hshikoi/nodes/comfyui-hshikoi"><img src="https://img.shields.io/badge/ComfyUI_Registry-Published-10B981?style=flat-square" alt="ComfyUI Registry" /></a>
   <img src="https://img.shields.io/badge/Dependencies-Zero_pip-181717?style=flat-square" alt="Zero Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-6366F1?style=flat-square" alt="GPL-3.0" /></a>
@@ -29,7 +29,13 @@ Clean native UI · Zero `pip` bloat · 11 focused nodes that replace heavy multi
 
 ---
 
-## What's New in v2.1.2
+## What's New in v2.2.0
+
+- **New Node — Hshi Qwen Edit (`HshiQwenEdit`)**: Native, zero-dependency multi-reference Qwen Image Edit encoder (up to 3 reference images with strict `Picture 1/2/3` indexing), 16px-aligned VAE resize with tiled OOM fallback, configurable VL vision sizing (`0` = passthrough), built-in auto zero-out negative conditioning, and direct `latent` + `ref_image` outputs.
+- **Refined Workflow Ergonomics**: Rebuilt canvas layouts with consistent breathing room across all bundled workflows and aligned `Hshi Compare` (`A` = Reference/Base, `B` = Final) for right-to-left reveal.
+- **Security Hardening & UI Fixes**: Confined `Hshi Batch` file reads strictly inside ComfyUI's `input/` and `output/` directories with enforced image/`.txt` extension allowlists, tightened symlink and directory-containment checks across LoRA preview/sidecar/metadata helpers, and fixed `Hshi Prompt` so collapsed negative panes stay closed across workflow tab switches.
+
+### Previous Highlights (v2.1.2)
 
 - **Hshi LoRA — Inline Search & `<lora:...>` Quick Syntax**: Type directly inside the node to fuzzy-search local LoRAs (multi-keyword, `-exclude`, live `Added`/`Off` badges, hover/keyboard cover preview) or paste `<lora:name:0.8>` tags to batch-apply weights.
 - **Hshi LoRA — Granular Trigger Control**: Switch cleanly between **`Auto`** and **`Manual`** trigger modes at the node level, mute/unmute per LoRA, or click individual trigger word chips (parenthesis-safe for weighted tags) with live output summary & one-click copy.
@@ -46,7 +52,7 @@ Clean native UI · Zero `pip` bloat · 11 focused nodes that replace heavy multi
 
 ---
 
-## Nodes Overview (11 Nodes · `HshiKoi` Category)
+## Nodes Overview (12 Nodes · `HshiKoi` Category)
 
 | Display Name | Internal Class | Highlights |
 | :--- | :--- | :--- |
@@ -59,7 +65,7 @@ Clean native UI · Zero `pip` bloat · 11 focused nodes that replace heavy multi
 | **Hshi Save** | `HshiSaveMedia` | Native-clean image saver with `%date:yyyy-MM-dd%` formula paths, `PNG` / `WEBP` / `WEBP_LOSSLESS` / `JPEG` output, Civitai AutoV2 metadata, and 3-tier privacy (`workflow` / `prompt_only` / `none`). |
 | **Hshi Groups** | `HshiGroupSwitch` | Capsule group controller supporting Mute / Bypass, exclusive Single-Select mode, include/exclude filters (`!Controls`), master toggle, and one-click canvas focus. |
 | **Hshi Seed** | `HshiSeed` | Compact seed bar with one-click Random (`-1`), New Fixed, and Last-Seed lock plus drag-image seed recall without breaking native caching. |
-| **Hshi Batch** | `HshiBatchLoader` | Dual-channel batch engine for natural-sorted image folders and massive `.txt` prompt lists (10,000+ lines, `one_line` / `one_file` / `match_image_txt`) with seamless single-image passthrough. |
+| **Hshi Batch** | `HshiBatchLoader` | Dual-channel batch engine (confined to ComfyUI `input/` & `output/`) for natural-sorted image folders and massive `.txt` prompt lists (10,000+ lines, `one_line` / `one_file` / `match_image_txt`) with seamless single-image passthrough. |
 | **Hshi VRAM** | `HshiVRAMGuard` | Threshold-aware VRAM guard (`auto_threshold`, `cache_only`, `unload_models`, `deep_clean`) with GC-first cache trimming that avoids unnecessary model reloads. |
 
 > For detailed parameter documentation (EN / 中文), see **[NODE_GUIDE.md](./NODE_GUIDE.md)**.
@@ -70,7 +76,7 @@ Clean native UI · Zero `pip` bloat · 11 focused nodes that replace heavy multi
 
 All bundled workflows require **only ComfyUI Core + ComfyUI-HshiKoi**:
 
-- **`Hshi_Workflows/Hshi_Starter_Showcase.json`** — Universal **Txt2Img + Img2Img** starter workflow demonstrating all 11 HshiKoi nodes with `Hshi Groups` exclusive switching.
+- **`Hshi_Workflows/Hshi_Starter_Showcase.json`** — Universal **Txt2Img + Img2Img** starter workflow demonstrating 11 core HshiKoi nodes with `Hshi Groups` exclusive switching.
 - **`Hshi_Workflows/Hshi_Krea2.json`** — Dual-pass Base + Latent Hires workflow with `OKLab` color-locked finishing.
 - **`Hshi_Workflows/Hshi_Anima.json`** — Base + Pixel-Latent Hires workflow with optional batch `.txt` prompt testing.
 
@@ -101,7 +107,7 @@ If **ComfyUI-HshiKoi** streamlines your workflow, consider starring the reposito
 
 ## 简体中文简介
 
-**ComfyUI-HshiKoi** 是一套极简、零外部依赖的 ComfyUI 全能通用节点套件，仅需 ComfyUI 原生环境安装重启即用。共包含 11 个高实用节点（右键 `HshiKoi` 菜单），v2.1.2 重点升级了 **Hshi LoRA 内联联想搜索 / `<lora:...>` 语法快输 / `Auto·Manual` 逐词触发词勾选** 以及 **二采连跑稳定性与显存保护**。完整双语参数说明请参阅 [NODE_GUIDE.md](./NODE_GUIDE.md)，开箱即用的示例工作流位于 `Hshi_Workflows/` 目录。
+**ComfyUI-HshiKoi** 是一套极简、零外部依赖的 ComfyUI 全能通用节点套件，仅需 ComfyUI 原生环境安装重启即用。共包含 12 个高实用节点（右键 `HshiKoi` 菜单），v2.2.0 新增原生多图参考 **Hshi Qwen Edit** 编码器、优化示例工作流排版与对比体验，并完成全仓路径安全边界加固（`Hshi Batch` 限定读写 ComfyUI `input/` 与 `output/` 目录）与 `Hshi Prompt` 负向框切页状态修复。完整双语参数说明请参阅 [NODE_GUIDE.md](./NODE_GUIDE.md)，开箱即用的示例工作流位于 `Hshi_Workflows/` 目录。
 
 ---
 

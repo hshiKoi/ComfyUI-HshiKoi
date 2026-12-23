@@ -6,6 +6,7 @@ import hashlib
 import html
 import json
 import os
+import queue
 import re
 import threading
 from pathlib import Path
@@ -27,6 +28,10 @@ THUMB_WIDTH = 450
 _HASH_LOCK = threading.Lock()
 _HASH_CACHE: Dict[str, Dict[str, Any]] = {}
 _HASH_CACHE_LOADED = False
+_INFLIGHT_HASHES: Dict[str, threading.Event] = {}
+_PREWARM_QUEUE: "queue.Queue[Path]" = queue.Queue(maxsize=32)
+_PREWARM_QUEUED: set = set()
+_PREWARM_WORKER_STARTED = False
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _CDN_PARAM_RE = re.compile(r"(?:^|/)(?:original=true|width=\d+|anim=[^/]+|transcode=[^/]+|optimized=[^/]+)(?=/|$)")
@@ -64,6 +69,10 @@ _HEX_HASH_RE = re.compile(r"^[0-9a-fA-F]{10,64}$")
 
 def _extract_sidecar_hash(path: Path) -> Tuple[str, str]:
     """Fast-read AutoV2 (10-char) or full SHA256 (64-char) from common sidecar files."""
+    try:
+        expected_parent = path.resolve(strict=True).parent
+    except OSError:
+        return "", ""
     base = path.with_suffix("")
     json_candidates = (
         Path(f"{base}.civitai.info"),
@@ -74,7 +83,10 @@ def _extract_sidecar_hash(path: Path) -> Tuple[str, str]:
         if not sp.is_file():
             continue
         try:
-            data = json.loads(sp.read_text(encoding="utf-8", errors="ignore"))
+            resolved_sp = sp.resolve(strict=True)
+            if resolved_sp.parent != expected_parent:
+                continue
+            data = json.loads(resolved_sp.read_text(encoding="utf-8", errors="ignore"))
         except Exception:
             continue
         if not isinstance(data, dict):
@@ -123,7 +135,10 @@ def _extract_sidecar_hash(path: Path) -> Tuple[str, str]:
         if not sp.is_file():
             continue
         try:
-            raw = sp.read_text(encoding="utf-8", errors="ignore").strip()
+            resolved_sp = sp.resolve(strict=True)
+            if resolved_sp.parent != expected_parent:
+                continue
+            raw = resolved_sp.read_text(encoding="utf-8", errors="ignore").strip()
             token = raw.split()[0] if raw else ""
             if _HEX_HASH_RE.match(token):
                 if len(token) == 64:
@@ -136,42 +151,134 @@ def _extract_sidecar_hash(path: Path) -> Tuple[str, str]:
 
 
 def compute_file_sha256(path: Path) -> str:
-    """Stream-compute uppercase SHA256 hash with persistent stat-keyed disk cache."""
+    """Stream-compute uppercase SHA256 hash with persistent cache and in-flight deduplication."""
     st = path.stat()
     key = str(path.resolve())
+    wait_event: Optional[threading.Event] = None
+
+    while True:
+        with _HASH_LOCK:
+            _load_hash_cache_unlocked()
+            cached = _HASH_CACHE.get(key)
+            if (
+                cached
+                and cached.get("size") == st.st_size
+                and cached.get("mtime_ns") == st.st_mtime_ns
+                and isinstance(cached.get("sha256"), str)
+                and len(cached["sha256"]) == 64
+            ):
+                return cached["sha256"]
+            wait_event = _INFLIGHT_HASHES.get(key)
+            if wait_event is None:
+                wait_event = threading.Event()
+                _INFLIGHT_HASHES[key] = wait_event
+                is_owner = True
+                break
+            is_owner = False
+        wait_event.wait()
+
+    try:
+        if st.st_size >= 512 * 1024 * 1024:
+            print(f"[HshiKoi] Computing SHA256 (one-time cache): {path.name} ...")
+
+        hasher = hashlib.sha256()
+        buf = bytearray(16 * 1024 * 1024)
+        mv = memoryview(buf)
+        with path.open("rb") as fh:
+            while True:
+                n = fh.readinto(mv)
+                if not n:
+                    break
+                hasher.update(mv[:n])
+
+        digest = hasher.hexdigest().upper()
+        with _HASH_LOCK:
+            _HASH_CACHE[key] = {
+                "size": st.st_size,
+                "mtime_ns": st.st_mtime_ns,
+                "sha256": digest,
+                "autov2": digest[:10].lower(),
+            }
+            _save_hash_cache_unlocked()
+        return digest
+    finally:
+        if is_owner:
+            with _HASH_LOCK:
+                ev = _INFLIGHT_HASHES.pop(key, None)
+            if ev is not None:
+                ev.set()
+
+
+def _prewarm_worker_loop() -> None:
+    while True:
+        target = _PREWARM_QUEUE.get()
+        key = ""
+        try:
+            key = str(target.resolve())
+            if target.is_file():
+                compute_file_sha256(target)
+        except Exception:
+            pass
+        finally:
+            if key:
+                with _HASH_LOCK:
+                    _PREWARM_QUEUED.discard(key)
+            _PREWARM_QUEUE.task_done()
+
+
+def prewarm_autov2_hash_async(path_str: str) -> None:
+    """Warm AutoV2 hash in a single background daemon thread while GPU is busy sampling."""
+    global _PREWARM_WORKER_STARTED
+    if not path_str or not isinstance(path_str, str):
+        return
+    try:
+        p = Path(path_str)
+        if not p.is_file():
+            return
+        st = p.stat()
+        key = str(p.resolve())
+    except OSError:
+        return
+
     with _HASH_LOCK:
         _load_hash_cache_unlocked()
         cached = _HASH_CACHE.get(key)
-        if (
-            cached
-            and cached.get("size") == st.st_size
-            and cached.get("mtime_ns") == st.st_mtime_ns
-            and isinstance(cached.get("sha256"), str)
-            and len(cached["sha256"]) == 64
-        ):
-            return cached["sha256"]
+        if cached and cached.get("size") == st.st_size and cached.get("mtime_ns") == st.st_mtime_ns:
+            if cached.get("autov2") or cached.get("sha256"):
+                return
+        if key in _INFLIGHT_HASHES or key in _PREWARM_QUEUED:
+            return
 
-    if st.st_size >= 512 * 1024 * 1024:
-        print(f"[HshiKoi] Computing SHA256 (one-time cache): {path.name} ...")
+    av2_side, sha_side = _extract_sidecar_hash(p)
+    if av2_side:
+        with _HASH_LOCK:
+            entry: Dict[str, Any] = {
+                "size": st.st_size,
+                "mtime_ns": st.st_mtime_ns,
+                "autov2": av2_side,
+            }
+            if sha_side:
+                entry["sha256"] = sha_side
+            _HASH_CACHE[key] = entry
+            _save_hash_cache_unlocked()
+        return
 
-    hasher = hashlib.sha256()
-    with path.open("rb") as fh:
-        while True:
-            chunk = fh.read(8 * 1024 * 1024)
-            if not chunk:
-                break
-            hasher.update(chunk)
-
-    digest = hasher.hexdigest().upper()
     with _HASH_LOCK:
-        _HASH_CACHE[key] = {
-            "size": st.st_size,
-            "mtime_ns": st.st_mtime_ns,
-            "sha256": digest,
-            "autov2": digest[:10].lower(),
-        }
-        _save_hash_cache_unlocked()
-    return digest
+        if key in _INFLIGHT_HASHES or key in _PREWARM_QUEUED:
+            return
+        if not _PREWARM_WORKER_STARTED:
+            worker = threading.Thread(
+                target=_prewarm_worker_loop,
+                name="HshiKoi-HashPrewarm",
+                daemon=True,
+            )
+            worker.start()
+            _PREWARM_WORKER_STARTED = True
+        try:
+            _PREWARM_QUEUE.put_nowait(p)
+            _PREWARM_QUEUED.add(key)
+        except queue.Full:
+            pass
 
 
 def resolve_autov2_hash(path: Path, compute_if_missing: bool = True) -> str:

@@ -1,6 +1,6 @@
 # ComfyUI-HshiKoi · Complete Node Reference Manual (EN / 中文)
 
-All 11 nodes live under the **`HshiKoi`** category in the right-click menu, with **zero external pip dependencies** and 100% compatibility with standard ComfyUI Core sockets.
+All 12 nodes live under the **`HshiKoi`** category in the right-click menu, with **zero external pip dependencies** and 100% compatibility with standard ComfyUI Core sockets.
 
 ---
 
@@ -29,7 +29,7 @@ Minimalist 2-or-3-pane prompt editor with resizable dividers, LoRA trigger mergi
 | **`+ Neg` button** | Expands or collapses the **Negative** pane (also resizable via its own divider). When empty, automatically emits zeroed negative conditioning for flow-matching models (Krea 2 / FLUX). | 点击 `Prompt` 栏右上角 `+ Neg` 一键展开/收起负向词框（同样支持拖动调高）；留空时自动输出零化负面条件，填写后自动走真实 CLIP 编码。 |
 | **Right-Click Menu** | Controls `Include LoRA Triggers`, `Clean Punctuation`, `Separator` (Comma / New Line / Space), and `Trigger Position` (After Base / Start / End). | 右键节点设置分隔符、触发词插入位置与标点清理，保持节点表面绝对干净。 |
 | `lora_triggers` / `scene_input` / `negative_input` | Optional external string inputs (e.g., from `Hshi LoRA` or `Hshi Batch`). | 可选接入 LoRA 触发词、批量文本或外部负向提示词。 |
-| `prompt` / `negative_text` / `positive` / `negative` (out) | Final merged strings and optional CLIP-encoded `CONDITIONING`. | 接 `clip` 时一步输出正负 `CONDITIONING`；不接 `clip` 时作为纯文本拼接器（如接给 `TextEncodeQwenImageEdit`）。 |
+| `prompt` / `negative_text` / `positive` / `negative` (out) | Final merged strings and optional CLIP-encoded `CONDITIONING`. | 接 `clip` 时一步输出正负 `CONDITIONING`；不接 `clip` 时作为纯文本拼接器（如接给 `Hshi Qwen Edit` 或 `TextEncodeQwenImageEdit`）。 |
 
 ---
 
@@ -125,10 +125,10 @@ Dual-channel batch engine for image folders and massive `.txt` prompt lists (10,
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
 | `batch_images` | `false`: passes `fallback_image` (`LoadImage`) straight through. `true`: iterates images in `image_path`. | 关 = 直通单图（不用拔线）；开 = 批量读取文件夹图片。 |
-| `image_path` | Folder path containing images (Windows `"Copy as path"` quotes are stripped automatically). | 图片文件夹路径，支持直接粘贴 Windows 复制路径自带的双引号。 |
+| `image_path` | Relative or full folder/image path strictly inside ComfyUI `input/` or `output/` (Windows `"Copy as path"` quotes are stripped automatically). | 位于 ComfyUI `input/` 或 `output/` 内的图片目录/文件路径（支持相对路径与完整路径，自动去除 Windows 复制路径的双引号）。 |
 | `batch_text` | `false`: passes `fallback_text` through. `true`: loads prompts according to `text_mode`. | 文本批量总开关。 |
 | `text_mode` | `one_line` (1 line per run from a `.txt` file — supports 10,000+ lines), `one_file` (1 whole `.txt` document per run from a folder), `match_image_txt` (sidecar `.txt` matching current batch image). | `one_line` 一行一条提示词（彻底取代 AutoHotkey）；`one_file` 每次读整篇文档；`match_image_txt` 读当前图片同名标签。 |
-| `text_path` | Path to a `.txt` file (`one_line`) or a folder of `.txt` files (`one_file`). | 文本文件或文本文件夹路径。 |
+| `text_path` | Relative or full path to a `.txt` file (`one_line`) or a folder of `.txt` files (`one_file`) strictly inside ComfyUI `input/` or `output/`. | 位于 ComfyUI `input/` 或 `output/` 内的 `.txt` 文件或文本目录路径（强制校验 `.txt` 后缀）。 |
 | `index` | Current 0-based cursor; set `control_after_generate` to `increment` and queue `N` runs in ComfyUI. | 起始序号，生成后控制选 `increment`，在 ComfyUI 运行数填 200 即可自动跑完 200 张/200 行；底部 `Reset` 一键归零。 |
 | `sort` | `name_asc` (natural numeric sort: `2.png` before `10.png`), `name_desc`, `mtime_desc`. | 默认自然数字排序，不乱序。 |
 
@@ -141,3 +141,19 @@ Smart threshold-aware VRAM guard with GC-first cache trimming that prevents OOM 
 | :--- | :--- | :--- |
 | `policy` | `auto_threshold` (trims fragmented cache first, only unloads models if free VRAM stays below threshold), `cache_only`, `unload_models`, `deep_clean`. | 默认 `auto_threshold`：先 GC + 清理碎片缓存再判阈值，显存健康时不乱卸载模型，连续采样更快；显存告急时自动释放防爆显存。 |
 | `min_free_gb` | Free VRAM threshold in GB for `auto_threshold` (default `4.0`). | 触发自动清理的剩余显存警戒线（GB）。 |
+
+---
+
+## 12. Hshi Qwen Edit (`HshiQwenEdit`)
+Native, zero-dependency multi-reference Qwen Image Edit encoder with strict `Picture 1/2/3` ordering, 16px-aligned VAE scaling, OOM-safe tiled encoding, and built-in auto zero-out negative conditioning.
+
+| Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
+| :--- | :--- | :--- |
+| `clip` / `vae` (in) | Qwen text/vision encoder and optional VAE for reference latent encoding (falls back to `encode_tiled` on CUDA OOM). | 接入 Qwen 的 CLIP 与 VAE；高分辨率参考图显存吃紧时自动降级 `encode_tiled`。 |
+| `image1` – `image3` (in) | Up to 3 optional reference images (RGBA alpha auto-composited over white). Always indexed cleanly as `Picture 1 / 2 / 3` regardless of empty slots. | 最多支持 3 张参考图（透明通道自动白底合成），跳过空槽并始终严格按 `Picture 1/2/3` 连续编号。 |
+| `prompt` / `negative` | Edit instruction and optional negative prompt (leaving `negative` empty emits zeroed conditioning with zero extra compute). | 正向编辑指令与可选负向词；负向留空自动零化（CFG=1 零额外耗时），填词即走真实文本负向编码。 |
+| `target_size` | Target side length for VAE reference scaling (`16px` aligned, default `1024`; `0` keeps original resolution). | 参考图 VAE 目标边长（按 16px 对齐，常用 `1024`/`1344`/`1536`；设 `0` 保持原图尺寸）。 |
+| `vl_size` | Target side length fed to Qwen-VL vision tower (default `384`; `0` skips VL resize and passes VAE-sized image). | 喂给视觉塔的目标边长（默认 `384`，支持 `392` 等任意步进；设 `0` 跳过视觉缩放直通）。 |
+| `upscale_method` / `crop_method` | Resampler (`lanczos` / `bicubic` / `area`) and crop mode (`center` / `disabled`). | 缩放算法与裁切方式（默认 `lanczos` + `center`）。 |
+| `system_prompt` | Optional custom system instruction (empty automatically applies the official Qwen Image Edit chat template). | 可选系统提示词，留空即自动套用官方 Qwen Edit 模板，节点界面保持紧凑。 |
+| `positive` / `negative` / `latent` / `ref_image` (out) | Full-ref positive conditioning, negative conditioning, main image 1 VAE `latent` (16ch safe fallback if empty), and aligned `ref_image` for `Hshi Finish` / `Hshi Compare`. | 一步输出全参考正向条件、负向条件、主图 1 潜空间（直连 `KSampler`）及对齐后的主参考图（直连 `Hshi Finish`/`Hshi Compare`）。 |

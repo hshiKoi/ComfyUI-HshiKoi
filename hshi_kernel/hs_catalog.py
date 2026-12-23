@@ -135,6 +135,25 @@ def list_registered_loras() -> List[str]:
         return []
 
 
+def is_within_lora_dirs(path: Optional[Path]) -> bool:
+    """Return True only if path resolves strictly inside a registered ComfyUI loras directory."""
+    if path is None or folder_paths is None:
+        return False
+    try:
+        resolved = path.resolve(strict=True)
+        roots = folder_paths.get_folder_paths("loras") or []
+    except Exception:
+        return False
+    for root_str in roots:
+        try:
+            root = Path(root_str).resolve()
+            if resolved.is_relative_to(root):
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def resolve_lora_name_and_path(requested_name: str) -> Tuple[Optional[str], Optional[Path]]:
     """Safely resolve a LoRA relative name against ComfyUI's registered loras folder."""
     if not requested_name or folder_paths is None:
@@ -208,13 +227,21 @@ def _read_sidecar_info(lora_path: Path) -> Tuple[str, str, str]:
     base_model = ""
     notes = ""
 
+    try:
+        lora_parent = lora_path.resolve(strict=True).parent
+    except OSError:
+        return triggers, base_model, notes
+
     for path in candidates:
         if not path.is_file():
             continue
         try:
-            if path.stat().st_size > MAX_SIDECAR_JSON_BYTES:
+            resolved_path = path.resolve(strict=True)
+            if resolved_path.parent != lora_parent:
                 continue
-            with path.open("r", encoding="utf-8") as fh:
+            if resolved_path.stat().st_size > MAX_SIDECAR_JSON_BYTES:
+                continue
+            with resolved_path.open("r", encoding="utf-8") as fh:
                 data = json.load(fh)
             if not isinstance(data, dict):
                 continue

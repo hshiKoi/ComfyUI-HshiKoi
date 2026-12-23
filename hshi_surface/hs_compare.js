@@ -4,6 +4,102 @@ import { api } from "../../scripts/api.js";
 
 const NODE_CLASS = "HshiImageCompare";
 const MAX_CACHE_EDGE = 1440;
+const BG_CACHE_MAX = 64;
+
+const _bgCache = new Map(); // `${wfSig}::${nodeId}` -> { a, b, ver }
+let _bgVerSeq = 0;
+let _bgHookInstalled = false;
+
+function computeGraphSig(graph) {
+  const nodes = graph?._nodes;
+  if (!Array.isArray(nodes) || !nodes.length) return "";
+  const parts = [];
+  for (const n of nodes) {
+    if (n && n.id != null && n.type) {
+      parts.push(`${n.id}:${n.type}`);
+    }
+  }
+  if (!parts.length) return "";
+  parts.sort();
+  const raw = parts.join("|");
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+function isSameImgInfo(x, y) {
+  if (!x && !y) return true;
+  if (!x || !y) return false;
+  return (
+    x.filename === y.filename &&
+    (x.subfolder || "") === (y.subfolder || "") &&
+    (x.type || "temp") === (y.type || "temp")
+  );
+}
+
+function storeBgResult(wfSig, nodeId, aInfo, bInfo) {
+  if (!nodeId || (!aInfo && !bInfo)) return 0;
+  const key = `${wfSig || ""}::${nodeId}`;
+  _bgVerSeq += 1;
+  const ver = _bgVerSeq;
+
+  if (_bgCache.has(key)) _bgCache.delete(key);
+  _bgCache.set(key, { a: aInfo, b: bInfo, ver });
+  if (_bgCache.size > BG_CACHE_MAX) {
+    const oldest = _bgCache.keys().next().value;
+    if (oldest !== undefined) _bgCache.delete(oldest);
+  }
+
+  // If the matching workflow tab is currently active, apply immediately
+  const activeGraph = app.graph;
+  if (activeGraph) {
+    const activeSig = computeGraphSig(activeGraph);
+    if (!wfSig || activeSig === wfSig) {
+      const target = activeGraph.getNodeById?.(Number(nodeId));
+      if (target && target.type === NODE_CLASS) {
+        target._hkCompareApplyStored?.(aInfo, bInfo, ver);
+      }
+    }
+  }
+  return ver;
+}
+
+function installBgExecutionHook() {
+  if (_bgHookInstalled) return;
+  _bgHookInstalled = true;
+
+  api.addEventListener("executed", (ev) => {
+    try {
+      const detail = ev?.detail;
+      const out = detail?.output;
+      if (!out || (!Array.isArray(out.a_images) && !Array.isArray(out.b_images))) {
+        return;
+      }
+      const aInfo = Array.isArray(out.a_images) ? out.a_images[0] || null : null;
+      const bInfo = Array.isArray(out.b_images) ? out.b_images[0] || null : null;
+      if (!aInfo && !bInfo) return;
+
+      const meta = Array.isArray(out.meta) ? out.meta[0] || null : null;
+      const rawNode = meta?.node_id || detail.display_node || detail.node;
+      const nodeId = rawNode != null ? String(rawNode) : "";
+      if (!nodeId) return;
+
+      let wfSig = typeof meta?.wf_sig === "string" ? meta.wf_sig : "";
+      if (!wfSig) {
+        const curNode = app.graph?.getNodeById?.(Number(nodeId));
+        if (curNode && curNode.type === NODE_CLASS) {
+          wfSig = computeGraphSig(curNode.graph);
+        }
+      }
+      storeBgResult(wfSig, nodeId, aInfo, bInfo);
+    } catch {
+      // Fail-safe
+    }
+  });
+}
 
 function buildViewUrl(info) {
   if (!info || !info.filename) return "";
@@ -67,6 +163,7 @@ function setupCompareNode(node) {
     slotB: null,
     lastRect: null,
     rafId: 0,
+    appliedBgVer: 0,
   };
 
   const scheduleRedraw = () => {
@@ -84,9 +181,56 @@ function setupCompareNode(node) {
   };
 
   const loadFromStored = (aInfo, bInfo) => {
+    const sameA = isSameImgInfo(aInfo, state.slotA?.info) && (!aInfo || Boolean(state.slotA));
+    const sameB = isSameImgInfo(bInfo, state.slotB?.info) && (!bInfo || Boolean(state.slotB));
+    if (sameA && sameB) {
+      scheduleRedraw();
+      return;
+    }
     state.slotA = aInfo ? createImageSlot(aInfo, scheduleRedraw) : null;
     state.slotB = bInfo ? createImageSlot(bInfo, scheduleRedraw) : null;
     scheduleRedraw();
+  };
+
+  const applyStoredPair = (aInfo, bInfo, bgVer = 0) => {
+    node.properties = node.properties || {};
+    node.properties.hk_compare = { a: aInfo, b: bInfo };
+    if (bgVer > state.appliedBgVer) {
+      state.appliedBgVer = bgVer;
+    }
+    loadFromStored(aInfo, bInfo);
+  };
+
+  const syncFromBgCache = () => {
+    const nId = node.id != null ? String(node.id) : "";
+    if (!nId) return false;
+    const wfSig = computeGraphSig(node.graph);
+    if (wfSig) {
+      const exact = _bgCache.get(`${wfSig}::${nId}`);
+      if (exact && exact.ver > state.appliedBgVer) {
+        applyStoredPair(exact.a || null, exact.b || null, exact.ver);
+        return true;
+      }
+    }
+
+    // Secondary fallback: ComfyUI's own nodeOutputs store (verified by wf_sig when available)
+    const out = app.nodeOutputs?.[node.id] ?? app.nodeOutputs?.[nId];
+    if (out && (Array.isArray(out.a_images) || Array.isArray(out.b_images))) {
+      const outSig = out.meta?.[0]?.wf_sig || "";
+      if (!outSig || !wfSig || outSig === wfSig) {
+        const aInfo = Array.isArray(out.a_images) ? out.a_images[0] || null : null;
+        const bInfo = Array.isArray(out.b_images) ? out.b_images[0] || null : null;
+        if (aInfo || bInfo) {
+          const sameA = isSameImgInfo(aInfo, state.slotA?.info) && (!aInfo || Boolean(state.slotA));
+          const sameB = isSameImgInfo(bInfo, state.slotB?.info) && (!bInfo || Boolean(state.slotB));
+          if (!sameA || !sameB) {
+            applyStoredPair(aInfo, bInfo, state.appliedBgVer);
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   };
 
   const getContentBounds = () => {
@@ -131,13 +275,27 @@ function setupCompareNode(node) {
 
   node._hkCompareState = state;
   node._hkCompareRedraw = scheduleRedraw;
+  node._hkCompareApplyStored = applyStoredPair;
+  node._hkCompareSyncBg = syncFromBgCache;
 
   node._hkCompareApplyMessage = (message) => {
     const aInfo = Array.isArray(message?.a_images) ? message.a_images[0] || null : null;
     const bInfo = Array.isArray(message?.b_images) ? message.b_images[0] || null : null;
-    node.properties = node.properties || {};
-    node.properties.hk_compare = { a: aInfo, b: bInfo };
-    loadFromStored(aInfo, bInfo);
+    const wfSig = message?.meta?.[0]?.wf_sig || computeGraphSig(node.graph);
+    const nId = node.id != null ? String(node.id) : "";
+    let ver = state.appliedBgVer;
+    if (wfSig && nId && (aInfo || bInfo)) {
+      _bgVerSeq += 1;
+      ver = _bgVerSeq;
+      const key = `${wfSig}::${nId}`;
+      if (_bgCache.has(key)) _bgCache.delete(key);
+      _bgCache.set(key, { a: aInfo, b: bInfo, ver });
+      if (_bgCache.size > BG_CACHE_MAX) {
+        const oldest = _bgCache.keys().next().value;
+        if (oldest !== undefined) _bgCache.delete(oldest);
+      }
+    }
+    applyStoredPair(aInfo, bInfo, ver);
   };
 
   node._hkCompareRestore = () => {
@@ -148,12 +306,18 @@ function setupCompareNode(node) {
     if (saved && (saved.a || saved.b)) {
       loadFromStored(saved.a || null, saved.b || null);
     }
+    // Defer sync to next tick so graph.configure() has finished populating all nodes for wf_sig
+    window.setTimeout(() => {
+      if (node.graph) syncFromBgCache();
+    }, 0);
   };
 
   const origDrawFg = node.onDrawForeground;
   node.onDrawForeground = function (ctx) {
     origDrawFg?.apply(this, arguments);
     if (this.flags?.collapsed) return;
+
+    syncFromBgCache();
 
     const [slotA, slotB] = getActiveSlots();
     const readyA = slotA?.loaded && slotA.surface ? slotA : null;
@@ -318,8 +482,12 @@ function setupCompareNode(node) {
 
 app.registerExtension({
   name: "HshiKoi.ImageCompare",
+  async setup() {
+    installBgExecutionHook();
+  },
   async beforeRegisterNodeDef(nodeType, nodeData) {
     if (nodeData.name !== NODE_CLASS) return;
+    installBgExecutionHook();
 
     const origCreated = nodeType.prototype.onNodeCreated;
     nodeType.prototype.onNodeCreated = function () {

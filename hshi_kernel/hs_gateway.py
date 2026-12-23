@@ -7,11 +7,14 @@ from pathlib import Path
 from .hs_civitai import BATCH_MANAGER, fetch_lora_from_civitai
 from .hs_catalog import (
     find_lora_preview,
+    is_within_lora_dirs,
     list_loras_with_meta,
     resolve_lora_name_and_path,
     resolve_lora_triggers,
     set_custom_triggers,
 )
+
+_ALLOWED_PREVIEW_EXTS = {".webp", ".png", ".jpg", ".jpeg"}
 
 _ROUTES_REGISTERED = False
 
@@ -56,8 +59,13 @@ def register_routes() -> bool:
 
         try:
             resolved_preview = preview_path.resolve(strict=True)
-            resolved_parent = lora_path.resolve(strict=True).parent
-            if resolved_preview.parent != resolved_parent:
+            resolved_lora = lora_path.resolve(strict=True)
+            if (
+                resolved_preview.parent != resolved_lora.parent
+                or resolved_preview.suffix.lower() not in _ALLOWED_PREVIEW_EXTS
+                or not is_within_lora_dirs(resolved_lora)
+                or not is_within_lora_dirs(resolved_preview)
+            ):
                 return web.Response(status=403, text="Forbidden path")
         except OSError:
             return web.Response(status=404, text="Preview unavailable")
@@ -115,6 +123,8 @@ def register_routes() -> bool:
         matched_name, lora_path = resolve_lora_name_and_path(raw_name)
         if matched_name is None or lora_path is None or not lora_path.is_file():
             return web.json_response({"ok": False, "error": "LoRA file not found"}, status=404)
+        if not is_within_lora_dirs(lora_path):
+            return web.json_response({"ok": False, "error": "Forbidden path"}, status=403)
 
         result = await fetch_lora_from_civitai(
             matched_name,

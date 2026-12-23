@@ -67,8 +67,8 @@ Skin-safe, pure-PyTorch chunked GPU/CPU post-processing with noise-free 64px col
 | `denoise` | Edge-preserving luminance-guided denoise (`0.0` = off; `0.08–0.16` removes hires micro-noise without waxy skin). | 保边降噪，消除二采颗粒感且不磨皮。 |
 | `clarity` | Mid-frequency local micro-contrast in pure Y-luminance (`0.0` = off; `0.04–0.12` subtle pop). | 纯亮度通道微反差，绝不拉偏肤色饱和度。 |
 | `sharpen` | Halo-safe fine detail crisping in pure Y-luminance (`0.12–0.25` recommended). | 无白边纯亮度锐化，增强发丝与布料纹理。 |
-| `color_match` | Blend strength for color locking against `reference_image` (`0.0` = off; `0.4–0.85` recommended). | 向参考图锁色的强度，防止二采或修图偏色（4MP+ 大图分块计算，显存不足自动无缝切 CPU）。 |
-| `color_mode` | `oklab` (default, perceptually orthogonal & skin-safe) or `mkl` (spectrally bounded linear transfer). | 默认 `oklab` 对暗场人像冷白肌最稳；`mkl` 也已加 64px 降噪代理与特征值钳位，绝不发红。 |
+| `color_match` | Blend strength for color locking against `reference_image` (`0.0` = off; `0.4–0.85` for same-scene hires; keep `0.0` or use `oklab_chroma` for background-swap edits). | 向参考图锁色的强度，防止二采偏色（跨背景换底修图建议 `0.0` 或切换 `oklab_chroma`；4MP+ 大图分块计算，显存不足自动无缝切 CPU）。 |
+| `color_mode` | `oklab` (default, full-channel same-scene lock), `oklab_chroma` (luma-locked chroma alignment with highlight/shadow shield for background-swap edits), or `mkl` (spectrally bounded linear transfer). | 默认 `oklab` 适合同景二采锁色；`oklab_chroma` 锁定亮度并带纯白高光护盾，专治跨背景换底发灰偏暗；`mkl` 为特征值钳位线性迁移。 |
 | `detail_blend` | Re-blends a fraction of the pre-finish input image (`0.20–0.30` preserves ultra-fine raw texture). | 原图细节回混比例，替代额外 `ImageBlend` 节点。 |
 | `reference_image` (in) | Anchor image for color locking (usually Base Pass or original input image). | 色彩锚点参考图（一般连一采基础图或修图原图）。 |
 

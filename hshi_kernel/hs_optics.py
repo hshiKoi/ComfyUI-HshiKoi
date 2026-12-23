@@ -285,6 +285,57 @@ def _oklab_transfer_single(target_chw: torch.Tensor, ref_chw: torch.Tensor) -> t
     return out_flat.reshape(h, w, 3).permute(2, 0, 1).contiguous()
 
 
+def _oklab_chroma_transfer_single(target_chw: torch.Tensor, ref_chw: torch.Tensor) -> torch.Tensor:
+    """
+    Luma-locked OKLab chroma-only alignment for cross-background / relighting edits.
+    Preserves target luminance L verbatim and shields pure-white highlights & deep shadows.
+    """
+    _, h, w = target_chw.shape
+    t_stat = _srgb_to_oklab(_proxy_for_color_stats(target_chw).permute(1, 2, 0).reshape(-1, 3))
+    r_stat = _srgb_to_oklab(_proxy_for_color_stats(ref_chw).permute(1, 2, 0).reshape(-1, 3))
+
+    t_mid_mask = (t_stat[:, 0] > 0.08) & (t_stat[:, 0] < 0.92)
+    r_mid_mask = (r_stat[:, 0] > 0.08) & (r_stat[:, 0] < 0.92)
+    min_t = max(16, int(t_stat.shape[0] * 0.05))
+    min_r = max(16, int(r_stat.shape[0] * 0.05))
+
+    t_ab_stat = t_stat[t_mid_mask, 1:3] if int(t_mid_mask.sum().item()) >= min_t else t_stat[:, 1:3]
+    r_ab_stat = r_stat[r_mid_mask, 1:3] if int(r_mid_mask.sum().item()) >= min_r else r_stat[:, 1:3]
+
+    t_ab_mean = t_ab_stat.mean(dim=0, keepdim=True)
+    r_ab_mean = r_ab_stat.mean(dim=0, keepdim=True)
+    t_ab_std = torch.clamp(t_ab_stat.std(dim=0, keepdim=True, unbiased=False), min=5e-3)
+    r_ab_std = torch.clamp(r_ab_stat.std(dim=0, keepdim=True, unbiased=False), min=5e-3)
+
+    ab_scale = torch.clamp(r_ab_std / t_ab_std, 0.85, 1.15)
+    # Soft-bounded chroma mean shift prevents extreme monochrome backgrounds from tinting subjects
+    delta_ab = 0.06 * torch.tanh((r_ab_mean - t_ab_mean) / 0.06)
+    target_ab_center = t_ab_mean + delta_ab
+
+    flat = target_chw.permute(1, 2, 0).reshape(-1, 3)
+    total = int(flat.shape[0])
+    out_flat = torch.empty_like(flat)
+    for start in range(0, total, _COLOR_CHUNK_PIXELS):
+        end = min(total, start + _COLOR_CHUNK_PIXELS)
+        t_lab = _srgb_to_oklab(flat[start:end])
+        l_ch = t_lab[:, 0:1]
+        ab_ch = t_lab[:, 1:3]
+
+        # Smooth highlight (L: 0.84 -> 0.96) and shadow (L: 0.08 -> 0.20) neutral shields
+        hi_t = torch.clamp((0.96 - l_ch) / 0.12, 0.0, 1.0)
+        hi_w = hi_t * hi_t * (3.0 - 2.0 * hi_t)
+        lo_t = torch.clamp((l_ch - 0.08) / 0.12, 0.0, 1.0)
+        lo_w = lo_t * lo_t * (3.0 - 2.0 * lo_t)
+        shield = hi_w * lo_w
+
+        shifted_ab = (ab_ch - t_ab_mean) * ab_scale + target_ab_center
+        matched_ab = torch.lerp(ab_ch, shifted_ab, shield)
+        matched_lab = torch.cat((l_ch, matched_ab), dim=-1)
+        out_flat[start:end] = _oklab_to_srgb(matched_lab)
+        del t_lab, l_ch, ab_ch, hi_t, hi_w, lo_t, lo_w, shield, shifted_ab, matched_ab, matched_lab
+    return out_flat.reshape(h, w, 3).permute(2, 0, 1).contiguous()
+
+
 def _mkl_transfer_single(target_chw: torch.Tensor, ref_chw: torch.Tensor) -> torch.Tensor:
     """
     Damped, spectrally-bounded Monge-Kantorovich Linear (MKL) color transfer.
@@ -366,6 +417,8 @@ def apply_color_match(
         r_chw = ref[min(idx, b_r - 1)]
         if mode == "mkl":
             matched = _mkl_transfer_single(t_chw, r_chw)
+        elif mode == "oklab_chroma":
+            matched = _oklab_chroma_transfer_single(t_chw, r_chw)
         else:
             matched = _oklab_transfer_single(t_chw, r_chw)
         out_list.append(torch.lerp(t_chw, matched, s))

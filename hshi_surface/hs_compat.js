@@ -37,7 +37,7 @@ function migrateLegacyFinishWidgets(vals) {
   if (!Array.isArray(vals) || vals.length !== 8 || typeof vals[4] !== "string") {
     return null;
   }
-  const mode = vals[4] === "mkl" ? "mkl" : "oklab";
+  const mode = vals[4] === "mkl" || vals[4] === "oklab_chroma" ? vals[4] : "oklab";
   return [vals[0], vals[1], vals[2], vals[3], mode, vals[6]];
 }
 

@@ -37,7 +37,7 @@ class HshiFinishGrade:
                     "FLOAT",
                     {"default": 0.80, "min": 0.0, "max": 1.0, "step": 0.05},
                 ),
-                "color_mode": (["oklab", "mkl"], {"default": "oklab"}),
+                "color_mode": (["oklab", "oklab_chroma", "mkl"], {"default": "oklab"}),
                 "detail_blend": (
                     "FLOAT",
                     {"default": 0.25, "min": 0.0, "max": 1.0, "step": 0.05},

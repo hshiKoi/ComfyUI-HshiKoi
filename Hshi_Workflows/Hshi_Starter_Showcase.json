@@ -853,7 +853,9 @@
         "HshiKoi/%date:yyyy-MM-dd%/txt2img",
         "PNG",
         95,
-        "workflow"
+        "workflow",
+        true,
+        true
       ],
       "title": "Hshi Save"
     },
@@ -1349,7 +1351,9 @@
         "HshiKoi/%date:yyyy-MM-dd%/img2img",
         "PNG",
         95,
-        "workflow"
+        "workflow",
+        true,
+        true
       ],
       "title": "Hshi Save"
     }

@@ -486,6 +486,19 @@ def finish_grade_pipeline(
     Streams per-frame with chunked color alignment and automatic CPU OOM fallback.
     Supports RGB and RGBA tensors (alpha preserved intact).
     """
+    ref_batch = (
+        int(reference_image.shape[0])
+        if (reference_image is not None and torch.is_tensor(reference_image))
+        else 0
+    )
+    if (
+        denoise <= 1e-4
+        and abs(clarity) <= 1e-4
+        and sharpen <= 1e-4
+        and (color_match_strength <= 1e-4 or ref_batch == 0)
+    ):
+        return image
+
     orig_device = image.device
     orig_dtype = image.dtype
     compute_device = _get_compute_device(orig_device)
@@ -493,11 +506,6 @@ def finish_grade_pipeline(
     has_alpha = image.shape[-1] == 4
     alpha = image[..., 3:4] if has_alpha else None
     batch = int(image.shape[0])
-    ref_batch = (
-        int(reference_image.shape[0])
-        if (reference_image is not None and torch.is_tensor(reference_image))
-        else 0
-    )
 
     frames_out: List[torch.Tensor] = []
     used_cuda_temp = compute_device.type == "cuda" and orig_device.type != "cuda"

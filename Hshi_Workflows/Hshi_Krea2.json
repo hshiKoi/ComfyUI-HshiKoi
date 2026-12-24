@@ -589,7 +589,9 @@
         "Krea2/%date:yyyy-MM-dd%/hsk2_base",
         "PNG",
         95,
-        "workflow"
+        "workflow",
+        true,
+        true
       ],
       "title": "Hshi Save"
     },
@@ -988,7 +990,9 @@
         "Krea2/%date:yyyy-MM-dd%/hsk2",
         "PNG",
         95,
-        "workflow"
+        "workflow",
+        true,
+        true
       ],
       "title": "Hshi Save"
     }

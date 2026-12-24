@@ -657,7 +657,9 @@
         "Anima/%date:yyyy-MM-dd%/hshi_base",
         "PNG",
         95,
-        "workflow"
+        "workflow",
+        true,
+        true
       ],
       "title": "Hshi Save"
     },
@@ -1056,7 +1058,9 @@
         "Anima/%date:yyyy-MM-dd%/hshi_hires",
         "PNG",
         95,
-        "workflow"
+        "workflow",
+        true,
+        true
       ],
       "title": "Hshi Save"
     }

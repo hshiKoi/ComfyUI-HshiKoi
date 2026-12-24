@@ -1,9 +1,36 @@
 {
   "id": "1fa20abd-c735-4448-aebd-43e867534ecc",
   "revision": 0,
-  "last_node_id": 21,
+  "last_node_id": 22,
   "last_link_id": 30,
   "nodes": [
+    {
+      "id": 22,
+      "type": "MarkdownNote",
+      "pos": [
+        -850,
+        0
+      ],
+      "size": [
+        390,
+        420
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Setup · ComfyUI-HshiKoi",
+      "properties": {
+        "Node name for S&R": "MarkdownNote",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "## Setup · ComfyUI-HshiKoi\n\n**Seeing red missing nodes?** This workflow uses **only ComfyUI Core + ComfyUI-HshiKoi** (zero external pip dependencies).\n\n### Install (Pick One)\n1. **ComfyUI Registry / Manager *(Recommended)***: Search **`HshiKoi`** → Install **`ComfyUI-HshiKoi`** → Restart ComfyUI.\n2. **Comfy CLI**: `comfy node install comfyui-hshikoi`\n3. **Manual Git**: Clone into `ComfyUI/custom_nodes/`:\n   `git clone https://github.com/hshiKoi/ComfyUI-HshiKoi.git`\n\n### Links & Feedback\n- **GitHub (Star & Updates)**: [github.com/hshiKoi/ComfyUI-HshiKoi](https://github.com/hshiKoi/ComfyUI-HshiKoi)\n- **Issues / Bug Reports**: [Open a GitHub Issue](https://github.com/hshiKoi/ComfyUI-HshiKoi/issues)\n\n*Once set up, feel free to select and delete this left info column.*"
+      ],
+      "color": "#2b3b47",
+      "bgcolor": "#1e272e"
+    },
     {
       "id": 1,
       "type": "HshiGroupSwitch",
@@ -13,7 +40,7 @@
       ],
       "size": [
         340,
-        190
+        210
       ],
       "flags": {},
       "order": 0,
@@ -42,11 +69,11 @@
       "type": "HshiBatchLoader",
       "pos": [
         -350,
-        246
+        270
       ],
       "size": [
         340,
-        300
+        320
       ],
       "flags": {},
       "order": 1,
@@ -113,12 +140,12 @@
       "id": 3,
       "type": "MarkdownNote",
       "pos": [
-        -350,
-        602
+        -850,
+        480
       ],
       "size": [
-        340,
-        298
+        390,
+        510
       ],
       "flags": {},
       "order": 2,
@@ -130,15 +157,17 @@
         "cnr_id": "comfy-core"
       },
       "widgets_values": [
-        "## HshiKoi · Anima\n\n- **Batch Prompts (1000+ lines)**: Paste a `.txt` path into `Hshi Batch` (`text_path`), flip `batch_text = true`, set ComfyUI queue count to your line count, and run.\n- **Manual Prompt**: Leave `batch_text = false` and type directly in `Hshi Prompt`.\n\n---\n### HshiKoi · Studio & Community\n\n| Platform | Profile |\n| :--- | :--- |\n| **GitHub** | [github.com/hshiKoi](https://github.com/hshiKoi) |\n| **Hugging Face** | [huggingface.co/hshiKoi](https://huggingface.co/hshiKoi) |\n| **Civitai** | [civitai.red/user/HshiKoi](https://civitai.red/user/HshiKoi) |\n| **ModelScope** | [modelscope.cn/profile/hshiKoi](https://www.modelscope.cn/profile/hshiKoi) |\n\n**Support Open-Source Releases**\n- **Patreon** — [patreon.com/cw/hshiKoi](https://www.patreon.com/cw/hshiKoi)\n- **Ko-fi** — [ko-fi.com/hshikoi](https://ko-fi.com/hshikoi)\n"
+        "## HshiKoi · Anima\n\n- **Batch Prompts (1000+ lines)**: Place your `.txt` file inside ComfyUI `input/`, set `text_path` in `Hshi Batch`, flip `batch_text = true`, and match queue count.\n- **Manual Prompt**: Leave `batch_text = false` and write directly in `Hshi Prompt`.\n- **Hires & Finish**: Same-scene `Hshi Finish` (`oklab`) locks base color & crisp detail without waxing skin.\n\n---\n### HshiKoi · Studio & Community\n\n| Platform | Profile |\n| :--- | :--- |\n| **GitHub** | [github.com/hshiKoi](https://github.com/hshiKoi) |\n| **Hugging Face** | [huggingface.co/hshiKoi](https://huggingface.co/hshiKoi) |\n| **Civitai** | [civitai.red/user/HshiKoi](https://civitai.red/user/HshiKoi) |\n| **ModelScope** | [modelscope.cn/profile/hshiKoi](https://www.modelscope.cn/profile/hshiKoi) |\n\n**Support Open-Source Releases**\n- **Patreon** — [patreon.com/cw/hshiKoi](https://www.patreon.com/cw/hshiKoi)\n- **Ko-fi** — [ko-fi.com/hshikoi](https://ko-fi.com/hshikoi)\n\n*ComfyUI-HshiKoi · GPL-3.0 · © 2026 HshiKoi*"
       ],
-      "title": "Guide"
+      "title": "Guide & Community",
+      "color": "#2b3b47",
+      "bgcolor": "#1e272e"
     },
     {
       "id": 4,
       "type": "UNETLoader",
       "pos": [
-        82,
+        92,
         0
       ],
       "size": [
@@ -171,8 +200,8 @@
       "id": 5,
       "type": "CLIPLoader",
       "pos": [
-        82,
-        146
+        92,
+        150
       ],
       "size": [
         400,
@@ -205,8 +234,8 @@
       "id": 6,
       "type": "VAELoader",
       "pos": [
-        82,
-        316
+        92,
+        324
       ],
       "size": [
         400,
@@ -239,12 +268,12 @@
       "id": 7,
       "type": "HshiLoRALoader",
       "pos": [
-        82,
-        442
+        92,
+        454
       ],
       "size": [
         400,
-        478
+        686
       ],
       "flags": {},
       "order": 6,
@@ -303,12 +332,12 @@
       "id": 8,
       "type": "HshiPromptComposer",
       "pos": [
-        510,
+        528,
         0
       ],
       "size": [
         440,
-        930
+        1140
       ],
       "flags": {},
       "order": 7,
@@ -385,11 +414,11 @@
       "id": 9,
       "type": "HshiCanvasSize",
       "pos": [
-        978,
+        1004,
         0
       ],
       "size": [
-        290,
+        300,
         206
       ],
       "flags": {},
@@ -443,11 +472,11 @@
       "id": 10,
       "type": "HshiSeed",
       "pos": [
-        978,
-        262
+        1004,
+        266
       ],
       "size": [
-        290,
+        300,
         114
       ],
       "flags": {},
@@ -475,11 +504,11 @@
       "id": 11,
       "type": "KSampler",
       "pos": [
-        978,
-        432
+        1004,
+        440
       ],
       "size": [
-        290,
+        300,
         364
       ],
       "flags": {},
@@ -543,12 +572,12 @@
       "id": 12,
       "type": "VAEDecode",
       "pos": [
-        978,
-        852
+        1340,
+        0
       ],
       "size": [
-        290,
-        68
+        420,
+        70
       ],
       "flags": {},
       "order": 11,
@@ -586,12 +615,12 @@
       "id": 13,
       "type": "HshiSaveMedia",
       "pos": [
-        1296,
-        0
+        1340,
+        130
       ],
       "size": [
         420,
-        930
+        1010
       ],
       "flags": {},
       "order": 12,
@@ -636,11 +665,11 @@
       "id": 14,
       "type": "HshiLatentUpscale",
       "pos": [
-        1808,
+        1868,
         0
       ],
       "size": [
-        290,
+        300,
         186
       ],
       "flags": {},
@@ -708,11 +737,11 @@
       "id": 15,
       "type": "HshiSeed",
       "pos": [
-        1808,
-        242
+        1868,
+        246
       ],
       "size": [
-        290,
+        300,
         114
       ],
       "flags": {},
@@ -740,11 +769,11 @@
       "id": 16,
       "type": "KSampler",
       "pos": [
-        1808,
-        412
+        1868,
+        420
       ],
       "size": [
-        290,
+        300,
         384
       ],
       "flags": {},
@@ -808,12 +837,12 @@
       "id": 17,
       "type": "VAEDecode",
       "pos": [
-        1808,
-        852
+        2204,
+        0
       ],
       "size": [
-        290,
-        68
+        300,
+        70
       ],
       "flags": {},
       "order": 16,
@@ -850,11 +879,11 @@
       "id": 18,
       "type": "HshiVRAMGuard",
       "pos": [
-        2126,
-        0
+        2204,
+        130
       ],
       "size": [
-        290,
+        300,
         156
       ],
       "flags": {},
@@ -894,12 +923,12 @@
       "id": 19,
       "type": "HshiFinishGrade",
       "pos": [
-        2126,
-        212
+        2204,
+        346
       ],
       "size": [
-        290,
-        240
+        300,
+        250
       ],
       "flags": {},
       "order": 18,
@@ -944,12 +973,12 @@
       "id": 20,
       "type": "HshiImageCompare",
       "pos": [
-        2444,
+        2540,
         0
       ],
       "size": [
         500,
-        930
+        1140
       ],
       "flags": {},
       "order": 19,
@@ -985,12 +1014,12 @@
       "id": 21,
       "type": "HshiSaveMedia",
       "pos": [
-        2972,
+        3076,
         0
       ],
       "size": [
         460,
-        930
+        1140
       ],
       "flags": {},
       "order": 20,
@@ -1279,10 +1308,10 @@
       "id": 1,
       "title": "Controls",
       "bounding": [
-        -374,
-        -66,
-        388,
-        990
+        -378,
+        -68,
+        396,
+        690
       ],
       "color": "#3f5159",
       "flags": {}
@@ -1291,10 +1320,10 @@
       "id": 2,
       "title": "Anima Base",
       "bounding": [
-        58,
-        -66,
-        1682,
-        1010
+        64,
+        -68,
+        1724,
+        1244
       ],
       "color": "#3f789e",
       "flags": {}
@@ -1303,10 +1332,10 @@
       "id": 3,
       "title": "Anima Hires",
       "bounding": [
-        1784,
-        -66,
-        1672,
-        1010
+        1840,
+        -68,
+        1724,
+        1244
       ],
       "color": "#4b285b",
       "flags": {}

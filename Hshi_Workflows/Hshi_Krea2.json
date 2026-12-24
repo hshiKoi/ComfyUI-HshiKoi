@@ -1,9 +1,36 @@
 {
   "id": "383bf901-ca4b-4664-9713-5ed6a5eab6f1",
   "revision": 0,
-  "last_node_id": 20,
+  "last_node_id": 21,
   "last_link_id": 28,
   "nodes": [
+    {
+      "id": 21,
+      "type": "MarkdownNote",
+      "pos": [
+        -850,
+        0
+      ],
+      "size": [
+        390,
+        420
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Setup · ComfyUI-HshiKoi",
+      "properties": {
+        "Node name for S&R": "MarkdownNote",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "## Setup · ComfyUI-HshiKoi\n\n**Seeing red missing nodes?** This workflow uses **only ComfyUI Core + ComfyUI-HshiKoi** (zero external pip dependencies).\n\n### Install (Pick One)\n1. **ComfyUI Registry / Manager *(Recommended)***: Search **`HshiKoi`** → Install **`ComfyUI-HshiKoi`** → Restart ComfyUI.\n2. **Comfy CLI**: `comfy node install comfyui-hshikoi`\n3. **Manual Git**: Clone into `ComfyUI/custom_nodes/`:\n   `git clone https://github.com/hshiKoi/ComfyUI-HshiKoi.git`\n\n### Links & Feedback\n- **GitHub (Star & Updates)**: [github.com/hshiKoi/ComfyUI-HshiKoi](https://github.com/hshiKoi/ComfyUI-HshiKoi)\n- **Issues / Bug Reports**: [Open a GitHub Issue](https://github.com/hshiKoi/ComfyUI-HshiKoi/issues)\n\n*Once set up, feel free to select and delete this left info column.*"
+      ],
+      "color": "#2b3b47",
+      "bgcolor": "#1e272e"
+    },
     {
       "id": 1,
       "type": "HshiGroupSwitch",
@@ -41,12 +68,12 @@
       "id": 2,
       "type": "MarkdownNote",
       "pos": [
-        -350,
-        286
+        -850,
+        480
       ],
       "size": [
-        340,
-        624
+        390,
+        580
       ],
       "flags": {},
       "order": 1,
@@ -58,15 +85,17 @@
         "cnr_id": "comfy-core"
       },
       "widgets_values": [
-        "## HshiKoi · Krea 2\n\nZero third-party plugins — strictly **ComfyUI Core** + **ComfyUI-HshiKoi**.\n\n- **Base**: Clean composition lock (`Hshi Canvas` + `Hshi Seed`).\n- **Hires**: Pure `bislerp` latent upscale (`Hshi Scale`) + partial-step refinement.\n- **Finish**: Skin-safe `OKLab` color lock, guided denoise, Y-channel sharpen, and original texture re-blend.\n- **Compare**: Smooth 1px hairline hover/drag compare (click to lock; right-click for Hold / Split / Swap).\n\n---\n### HshiKoi · Studio & Community\n\n| Platform | Profile |\n| :--- | :--- |\n| **GitHub** | [github.com/hshiKoi](https://github.com/hshiKoi) |\n| **Hugging Face** | [huggingface.co/hshiKoi](https://huggingface.co/hshiKoi) |\n| **Civitai** | [civitai.red/user/HshiKoi](https://civitai.red/user/HshiKoi) |\n| **ModelScope** | [modelscope.cn/profile/hshiKoi](https://www.modelscope.cn/profile/hshiKoi) |\n\n**Support Open-Source Releases**\n- **Patreon** — [patreon.com/cw/hshiKoi](https://www.patreon.com/cw/hshiKoi)\n- **Ko-fi** — [ko-fi.com/hshikoi](https://ko-fi.com/hshikoi)\n"
+        "## HshiKoi · Krea 2\n\n- **Base**: Clean composition lock via `Hshi Canvas` + `Hshi Seed`.\n- **Hires**: Alignment-safe `bislerp` latent upscale (`Hshi Scale`) + partial-step refinement.\n- **Finish**: Same-scene `OKLab` color lock, guided denoise, Y-channel sharpen, and original texture re-blend.\n- **Compare**: Smooth 1px hairline hover/drag compare (click to lock; right-click for Hold / Split / Swap).\n\n---\n### HshiKoi · Studio & Community\n\n| Platform | Profile |\n| :--- | :--- |\n| **GitHub** | [github.com/hshiKoi](https://github.com/hshiKoi) |\n| **Hugging Face** | [huggingface.co/hshiKoi](https://huggingface.co/hshiKoi) |\n| **Civitai** | [civitai.red/user/HshiKoi](https://civitai.red/user/HshiKoi) |\n| **ModelScope** | [modelscope.cn/profile/hshiKoi](https://www.modelscope.cn/profile/hshiKoi) |\n\n**Support Open-Source Releases**\n- **Patreon** — [patreon.com/cw/hshiKoi](https://www.patreon.com/cw/hshiKoi)\n- **Ko-fi** — [ko-fi.com/hshikoi](https://ko-fi.com/hshikoi)\n\n*ComfyUI-HshiKoi · GPL-3.0 · © 2026 HshiKoi*"
       ],
-      "title": "Guide"
+      "title": "Guide & Community",
+      "color": "#2b3b47",
+      "bgcolor": "#1e272e"
     },
     {
       "id": 3,
       "type": "UNETLoader",
       "pos": [
-        82,
+        92,
         0
       ],
       "size": [
@@ -99,8 +128,8 @@
       "id": 4,
       "type": "CLIPLoader",
       "pos": [
-        82,
-        146
+        92,
+        150
       ],
       "size": [
         400,
@@ -133,8 +162,8 @@
       "id": 5,
       "type": "VAELoader",
       "pos": [
-        82,
-        316
+        92,
+        324
       ],
       "size": [
         400,
@@ -166,12 +195,12 @@
       "id": 6,
       "type": "HshiLoRALoader",
       "pos": [
-        82,
-        442
+        92,
+        454
       ],
       "size": [
         400,
-        508
+        726
       ],
       "flags": {},
       "order": 5,
@@ -230,12 +259,12 @@
       "id": 7,
       "type": "HshiPromptComposer",
       "pos": [
-        510,
+        528,
         0
       ],
       "size": [
         430,
-        960
+        1180
       ],
       "flags": {},
       "order": 6,
@@ -312,11 +341,11 @@
       "id": 8,
       "type": "HshiCanvasSize",
       "pos": [
-        968,
+        994,
         0
       ],
       "size": [
-        290,
+        300,
         206
       ],
       "flags": {},
@@ -370,11 +399,11 @@
       "id": 9,
       "type": "HshiSeed",
       "pos": [
-        968,
-        262
+        994,
+        266
       ],
       "size": [
-        290,
+        300,
         114
       ],
       "flags": {},
@@ -402,11 +431,11 @@
       "id": 10,
       "type": "KSamplerAdvanced",
       "pos": [
-        968,
-        432
+        994,
+        440
       ],
       "size": [
-        290,
+        300,
         396
       ],
       "flags": {},
@@ -474,12 +503,12 @@
       "id": 11,
       "type": "VAEDecode",
       "pos": [
-        968,
-        884
+        1330,
+        0
       ],
       "size": [
-        290,
-        66
+        420,
+        70
       ],
       "flags": {},
       "order": 10,
@@ -518,12 +547,12 @@
       "id": 12,
       "type": "HshiSaveMedia",
       "pos": [
-        1286,
-        0
+        1330,
+        130
       ],
       "size": [
         420,
-        960
+        1050
       ],
       "flags": {},
       "order": 11,
@@ -568,11 +597,11 @@
       "id": 13,
       "type": "HshiLatentUpscale",
       "pos": [
-        1798,
+        1858,
         0
       ],
       "size": [
-        290,
+        300,
         186
       ],
       "flags": {},
@@ -637,11 +666,11 @@
       "id": 14,
       "type": "HshiSeed",
       "pos": [
-        1798,
-        242
+        1858,
+        246
       ],
       "size": [
-        290,
+        300,
         114
       ],
       "flags": {},
@@ -669,11 +698,11 @@
       "id": 15,
       "type": "KSamplerAdvanced",
       "pos": [
-        1798,
-        412
+        1858,
+        420
       ],
       "size": [
-        290,
+        300,
         416
       ],
       "flags": {},
@@ -740,12 +769,12 @@
       "id": 16,
       "type": "VAEDecode",
       "pos": [
-        1798,
-        884
+        2194,
+        0
       ],
       "size": [
-        290,
-        66
+        300,
+        70
       ],
       "flags": {},
       "order": 15,
@@ -782,11 +811,11 @@
       "id": 17,
       "type": "HshiVRAMGuard",
       "pos": [
-        2116,
-        0
+        2194,
+        130
       ],
       "size": [
-        290,
+        300,
         156
       ],
       "flags": {},
@@ -826,12 +855,12 @@
       "id": 18,
       "type": "HshiFinishGrade",
       "pos": [
-        2116,
-        212
+        2194,
+        346
       ],
       "size": [
-        290,
-        240
+        300,
+        250
       ],
       "flags": {},
       "order": 17,
@@ -876,12 +905,12 @@
       "id": 19,
       "type": "HshiImageCompare",
       "pos": [
-        2434,
+        2530,
         0
       ],
       "size": [
         500,
-        960
+        1180
       ],
       "flags": {},
       "order": 18,
@@ -917,12 +946,12 @@
       "id": 20,
       "type": "HshiSaveMedia",
       "pos": [
-        2962,
+        3066,
         0
       ],
       "size": [
         460,
-        960
+        1180
       ],
       "flags": {},
       "order": 19,
@@ -1195,10 +1224,10 @@
       "id": 1,
       "title": "Controls",
       "bounding": [
-        -374,
-        -66,
-        388,
-        1000
+        -378,
+        -68,
+        396,
+        330
       ],
       "color": "#3f5159",
       "flags": {}
@@ -1207,10 +1236,10 @@
       "id": 2,
       "title": "Krea 2 Base",
       "bounding": [
-        58,
-        -66,
-        1672,
-        1040
+        64,
+        -68,
+        1714,
+        1284
       ],
       "color": "#3f789e",
       "flags": {}
@@ -1219,10 +1248,10 @@
       "id": 3,
       "title": "Krea 2 Hires",
       "bounding": [
-        1774,
-        -66,
-        1672,
-        1040
+        1830,
+        -68,
+        1724,
+        1284
       ],
       "color": "#4b285b",
       "flags": {}

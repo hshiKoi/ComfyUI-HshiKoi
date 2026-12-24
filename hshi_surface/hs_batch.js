@@ -22,6 +22,55 @@ function setNodeWidget(node, name, value) {
   return true;
 }
 
+function getNodeWidget(node, name) {
+  return node.widgets?.find((item) => item.name === name) || null;
+}
+
+function syncBatchBar(node, customText = null, isWarn = false) {
+  const bar = node._hkBatchBar;
+  if (!bar) return;
+  if (typeof customText === "string" && customText.trim()) {
+    bar.textContent = customText;
+    bar.title = customText;
+    bar.classList.toggle("is-warn", Boolean(isWarn));
+    bar.classList.toggle("has-data", !isWarn);
+    return;
+  }
+  const bImg = Boolean(getNodeWidget(node, "batch_images")?.value);
+  const pImg = String(getNodeWidget(node, "image_path")?.value ?? "").trim();
+  const bTxt = Boolean(getNodeWidget(node, "batch_text")?.value);
+  const mTxt = String(getNodeWidget(node, "text_mode")?.value ?? "one_line");
+  const pTxt = String(getNodeWidget(node, "text_path")?.value ?? "").trim();
+  const idx = Number(getNodeWidget(node, "index")?.value ?? 0) || 0;
+
+  let msg = "Passthrough · Click Pick or enter path";
+  let warn = false;
+  let active = false;
+  if (bImg && !pImg) {
+    msg = "⚠ Empty image_path · will stop on run";
+    warn = true;
+  } else if (bTxt && mTxt !== "match_image_txt" && !pTxt) {
+    msg = "⚠ Empty text_path · will stop on run";
+    warn = true;
+  } else if (!bImg && pImg) {
+    msg = "⚠ Img batch OFF · using fallback";
+    warn = true;
+  } else if (!bTxt && pTxt && mTxt !== "match_image_txt") {
+    msg = "⚠ Txt batch OFF · using fallback";
+    warn = true;
+  } else if (bImg || bTxt) {
+    const tags = [];
+    if (bImg) tags.push("Img ON");
+    if (bTxt) tags.push("Txt ON");
+    msg = `Ready · ${tags.join(" + ")} (idx ${idx})`;
+    active = true;
+  }
+  bar.textContent = msg;
+  bar.title = msg;
+  bar.classList.toggle("is-warn", warn);
+  bar.classList.toggle("has-data", active);
+}
+
 async function fetchBatchSources() {
   const fetcher = api?.fetchApi ? api.fetchApi.bind(api) : window.fetch.bind(window);
   const resp = await fetcher("/hshikoi/batch_sources", { cache: "no-store" });
@@ -183,33 +232,32 @@ function openSourcePickerModal(node, statusBar) {
 
       row.append(badgeRoot, pathSpan, metaSpan);
       row.addEventListener("click", () => {
-        if (activeTab === "images") {
-          setNodeWidget(node, "image_path", item.path);
-          setNodeWidget(node, "batch_images", true);
-          setNodeWidget(node, "index", 0);
-          if (statusBar) {
-            statusBar.textContent = `Img source: ${item.path} (${item.count})`;
-            statusBar.title = statusBar.textContent;
+        let statusMsg = "";
+        node._hkBatchInternal = true;
+        try {
+          if (activeTab === "images") {
+            setNodeWidget(node, "image_path", item.path);
+            setNodeWidget(node, "batch_images", true);
+            setNodeWidget(node, "index", 0);
+            statusMsg = `Img source: ${item.path} (${item.count})`;
+          } else if (activeTab === "text_files") {
+            setNodeWidget(node, "text_path", item.path);
+            setNodeWidget(node, "text_mode", "one_line");
+            setNodeWidget(node, "batch_text", true);
+            setNodeWidget(node, "index", 0);
+            statusMsg = `Line source: ${item.path}`;
+          } else {
+            setNodeWidget(node, "text_path", item.path);
+            setNodeWidget(node, "text_mode", "one_file");
+            setNodeWidget(node, "batch_text", true);
+            setNodeWidget(node, "index", 0);
+            statusMsg = `Doc source: ${item.path} (${item.count})`;
           }
-        } else if (activeTab === "text_files") {
-          setNodeWidget(node, "text_path", item.path);
-          setNodeWidget(node, "text_mode", "one_line");
-          setNodeWidget(node, "batch_text", true);
-          setNodeWidget(node, "index", 0);
-          if (statusBar) {
-            statusBar.textContent = `Line source: ${item.path}`;
-            statusBar.title = statusBar.textContent;
-          }
-        } else {
-          setNodeWidget(node, "text_path", item.path);
-          setNodeWidget(node, "text_mode", "one_file");
-          setNodeWidget(node, "batch_text", true);
-          setNodeWidget(node, "index", 0);
-          if (statusBar) {
-            statusBar.textContent = `Doc source: ${item.path} (${item.count})`;
-            statusBar.title = statusBar.textContent;
-          }
+        } finally {
+          node._hkBatchInternal = false;
         }
+        node._hkBatchSyncBaseline?.();
+        syncBatchBar(node, statusMsg, false);
         node.setDirtyCanvas(true, true);
         close();
       });
@@ -286,7 +334,7 @@ app.registerExtension({
       resetBtn.title = "Reset index to 0";
       resetBtn.addEventListener("click", () => {
         if (setNodeWidget(this, "index", 0)) {
-          bar.textContent = "Index reset to 0";
+          syncBatchBar(this, "Index reset to 0", false);
           this.setDirtyCanvas(true, true);
         }
       });
@@ -306,7 +354,94 @@ app.registerExtension({
       domWidget.serialize = false;
 
       this._hkBatchBar = bar;
+      let lastImgPath = String(getNodeWidget(this, "image_path")?.value ?? "").trim();
+      let lastTxtPath = String(getNodeWidget(this, "text_path")?.value ?? "").trim();
+
+      this._hkBatchSyncBaseline = () => {
+        lastImgPath = String(getNodeWidget(this, "image_path")?.value ?? "").trim();
+        lastTxtPath = String(getNodeWidget(this, "text_path")?.value ?? "").trim();
+      };
+      this._hkBatchSyncStatus = () => syncBatchBar(this);
+
+      const hookWidget = (wName, handler) => {
+        const w = getNodeWidget(this, wName);
+        if (!w || w._hkHooked) return;
+        w._hkHooked = true;
+        const origCb = w.callback;
+        w.callback = (...args) => {
+          const rv = origCb?.apply(w, args);
+          handler();
+          return rv;
+        };
+        if (w.inputEl) {
+          w.inputEl.addEventListener("change", () => handler());
+        }
+      };
+
+      hookWidget("image_path", () => {
+        const cur = String(getNodeWidget(this, "image_path")?.value ?? "").trim();
+        if (cur === lastImgPath) {
+          syncBatchBar(this);
+          return;
+        }
+        lastImgPath = cur;
+        if (cur && !this._hkBatchInternal) {
+          this._hkBatchInternal = true;
+          try {
+            setNodeWidget(this, "batch_images", true);
+            setNodeWidget(this, "index", 0);
+          } finally {
+            this._hkBatchInternal = false;
+          }
+          syncBatchBar(this, "Img batch ON · index reset to 0", false);
+          this.setDirtyCanvas(true, true);
+        } else {
+          syncBatchBar(this);
+        }
+      });
+
+      hookWidget("text_path", () => {
+        const cur = String(getNodeWidget(this, "text_path")?.value ?? "").trim();
+        if (cur === lastTxtPath) {
+          syncBatchBar(this);
+          return;
+        }
+        lastTxtPath = cur;
+        if (cur && !this._hkBatchInternal) {
+          this._hkBatchInternal = true;
+          try {
+            setNodeWidget(this, "batch_text", true);
+            setNodeWidget(this, "index", 0);
+          } finally {
+            this._hkBatchInternal = false;
+          }
+          syncBatchBar(this, "Txt batch ON · index reset to 0", false);
+          this.setDirtyCanvas(true, true);
+        } else {
+          syncBatchBar(this);
+        }
+      });
+
+      for (const wn of ["batch_images", "batch_text", "text_mode", "index"]) {
+        hookWidget(wn, () => {
+          if (!this._hkBatchInternal) syncBatchBar(this);
+        });
+      }
+
+      syncBatchBar(this);
       return res;
+    };
+
+    const origConfigure = nodeType.prototype.onConfigure;
+    nodeType.prototype.onConfigure = function () {
+      this._hkBatchInternal = true;
+      try {
+        return origConfigure?.apply(this, arguments);
+      } finally {
+        this._hkBatchInternal = false;
+        this._hkBatchSyncBaseline?.();
+        this._hkBatchSyncStatus?.();
+      }
     };
 
     const origExecuted = nodeType.prototype.onExecuted;
@@ -314,9 +449,7 @@ app.registerExtension({
       const res = origExecuted?.apply(this, arguments);
       const text = message?.batch_status?.[0];
       if (this._hkBatchBar && typeof text === "string" && text.trim()) {
-        this._hkBatchBar.textContent = text;
-        this._hkBatchBar.title = text;
-        this._hkBatchBar.classList.add("has-data");
+        syncBatchBar(this, text, text.startsWith("Batch OFF"));
       }
       return res;
     };

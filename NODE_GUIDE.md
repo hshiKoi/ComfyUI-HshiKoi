@@ -20,14 +20,14 @@ Visual multi-LoRA loader with inline fuzzy search, `<lora:...>` quick syntax, co
 ---
 
 ## 2. Hshi Prompt (`HshiPromptComposer`)
-Minimalist 2-or-3-pane prompt editor with resizable dividers, LoRA trigger merging, batch prompt input, and built-in CLIP encoding.
+Minimalist 1-to-3-pane prompt editor with collapsible Base/Negative panes, resizable dividers, LoRA trigger merging, batch prompt input, and built-in CLIP encoding.
 
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
-| **Base** (top pane) | Shared master style, quality tags, or fixed prefix. Toggle the mini switch to mute/unmute instantly. | 上框写固定画风/质量词/通用前缀，左侧小开关可一键临时屏蔽。 |
+| **Base** (top pane) | Shared master style, quality tags, or fixed prefix. Toggle the switch (or **`+ Base`** in the Prompt bar) to collapse/mute while preserving text. | 上框写固定画风/质量词/通用前缀；关闭开关后整框自动隐藏（文本无损保留），点 `Prompt` 栏 `+ Base` 一键展开。 |
 | **Prompt** (middle pane) | Main scene, subject, or editing instruction. | 主提示词框，上下分隔条可任意拖动调整高度（双击复位）。 |
 | **`+ Neg` button** | Expands or collapses the **Negative** pane (also resizable via its own divider). When empty, automatically emits zeroed negative conditioning for flow-matching models (Krea 2 / FLUX). | 点击 `Prompt` 栏右上角 `+ Neg` 一键展开/收起负向词框（同样支持拖动调高）；留空时自动输出零化负面条件，填写后自动走真实 CLIP 编码。 |
-| **Right-Click Menu** | Controls `Include LoRA Triggers`, `Clean Punctuation`, `Separator` (Comma / New Line / Space), and `Trigger Position` (After Base / Start / End). | 右键节点设置分隔符、触发词插入位置与标点清理，保持节点表面绝对干净。 |
+| **Right-Click Menu** | Controls `Show Base Prompt`, `Show Negative Prompt`, `Include LoRA Triggers`, `Clean Punctuation`, `Separator` (Comma / New Line / Space), and `Trigger Position` (After Base / Start / End). | 右键节点控制 `Base`/`Negative` 显隐、分隔符、触发词位置与标点清理，保持节点表面绝对干净。 |
 | `lora_triggers` / `scene_input` / `negative_input` | Optional external string inputs (e.g., from `Hshi LoRA` or `Hshi Batch`). | 可选接入 LoRA 触发词、批量文本或外部负向提示词。 |
 | `prompt` / `negative_text` / `positive` / `negative` (out) | Final merged strings and optional CLIP-encoded `CONDITIONING`. | 接 `clip` 时一步输出正负 `CONDITIONING`；不接 `clip` 时作为纯文本拼接器（如接给 `Hshi Qwen Edit` 或 `TextEncodeQwenImageEdit`）。 |
 
@@ -124,12 +124,12 @@ Dual-channel batch engine for image folders and massive `.txt` prompt lists (10,
 
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
-| `batch_images` | `false`: passes `fallback_image` (`LoadImage`) straight through. `true`: iterates images in `image_path`. | 关 = 直通单图（不用拔线）；开 = 批量读取文件夹图片。 |
+| `batch_images` | `false`: passes `fallback_image` (`LoadImage`) through (fails fast if `image_path` is set while `fallback_image` is empty/bypassed). `true`: iterates `image_path`; typing or picking a path auto-enables it and resets `index` to `0`. | 关 = 直通单图（若已填路径且上游单图被绕过则毫秒报错防出黑图）；开 = 批量读取文件夹图片（填路径或点 `Pick` 自动开启并归零）。 |
 | `image_path` | Path inside ComfyUI `input/` or `output/` (`input/set`, `output/run`, optional wildcard like `input/set/*.png`, or click **`Pick`** on the node). Invalid paths fail fast with allowed root hints. | 位于 ComfyUI `input/` 或 `output/` 内的图片目录/路径（支持 `input/` 前缀、末尾通配符如 `input/set/*.png`，也可直接点节点底部 **`Pick`** 弹窗速选；越界或空目录会立即报错提示合法路径，不白跑显卡）。 |
 | `batch_text` | `false`: passes `fallback_text` through. `true`: loads prompts according to `text_mode`. | 文本批量总开关。 |
 | `text_mode` | `one_line` (1 line per run from a `.txt` file — supports 10,000+ lines), `one_file` (1 whole `.txt` document per run from a folder), `match_image_txt` (sidecar `.txt` matching current batch image). | `one_line` 一行一条提示词（彻底取代 AutoHotkey）；`one_file` 每次读整篇文档；`match_image_txt` 读当前图片同名标签。 |
 | `text_path` | Path to a `.txt` file (`one_line`) or `.txt` folder (`one_file`, supports `*.txt` wildcard) strictly inside ComfyUI `input/` or `output/` — or click **`Pick`** to select directly. | 位于 ComfyUI `input/` 或 `output/` 内的 `.txt` 文件或文本目录路径（支持点底部 **`Pick`** 速选，强制校验 `.txt` 后缀）。 |
-| `index` | Current 0-based cursor; set `control_after_generate` to `increment` and queue `N` runs in ComfyUI. | 起始序号，生成后控制选 `increment`，在 ComfyUI 运行数填 200 即可自动跑完 200 张/200 行；底部 `Reset` 一键归零。 |
+| `index` | Current 0-based cursor; set `control_after_generate` to `increment`. Auto-stops (fail-fast) once all files/lines are processed instead of looping silently; click **`Reset`** to restart from `0`. | 起始序号，生成后控制选 `increment`；跑完目录全部文件/行后自动报错刹停（不再循环重跑），改路径自动归零，底部 `Reset` 可一键归零。 |
 | `sort` | `name_asc` (natural numeric sort: `2.png` before `10.png`), `name_desc`, `mtime_desc`. | 默认自然数字排序，不乱序。 |
 
 ---

@@ -1941,3 +1941,9 @@
   color: var(--hk-muted);
   line-height: 1.4;
 }
+
+.hk-vram-bar.is-warn {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.42);
+}

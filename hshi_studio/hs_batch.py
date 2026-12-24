@@ -479,16 +479,19 @@ class HshiBatchLoader:
         fallback_image: Optional[torch.Tensor] = None,
         fallback_text: Optional[str] = None,
     ) -> str:
+        idx_val = int(index)
+        cleaned_img = _clean_user_path(image_path)
         if not batch_images and not batch_text:
+            if cleaned_img:
+                return f"passthrough_img_off:{cleaned_img}"
             return "passthrough"
 
         named_roots = _get_named_roots()
         roots = [r for _, r in named_roots]
-        sig_parts: List[str] = [f"{int(batch_images)}", f"{int(batch_text)}", text_mode, str(index), sort]
+        sig_parts: List[str] = [f"{int(batch_images)}", f"{int(batch_text)}", text_mode, str(idx_val), sort]
         selected_img: Optional[Path] = None
 
         if batch_images:
-            cleaned_img = _clean_user_path(image_path)
             base_img, pat_img = _split_path_and_pattern(cleaned_img)
             target, state = _resolve_confined_path(base_img, named_roots)
             if state == "ok" and target is not None:
@@ -499,8 +502,10 @@ class HshiBatchLoader:
                 else:
                     files = []
                 if files:
-                    selected_img = files[int(index) % len(files)]
-                    sig_parts.append(f"img:{len(files)}:{_file_sig(selected_img)}")
+                    if idx_val >= 0:
+                        selected_img = files[idx_val % len(files)]
+                    tag = "done" if idx_val >= len(files) else _file_sig(selected_img)
+                    sig_parts.append(f"img:{len(files)}:{tag}")
                 else:
                     sig_parts.append(f"img:empty:{_file_sig(target)}:{pat_img or ''}")
             else:
@@ -523,10 +528,15 @@ class HshiBatchLoader:
                         else:
                             tfiles = []
                         if tfiles:
-                            doc = tfiles[int(index) % len(tfiles)]
-                            sig_parts.append(f"doc:{len(tfiles)}:{_file_sig(doc)}")
+                            doc = tfiles[idx_val % len(tfiles)] if idx_val >= 0 else None
+                            tag = "done" if idx_val >= len(tfiles) else _file_sig(doc)
+                            sig_parts.append(f"doc:{len(tfiles)}:{tag}")
                         else:
                             sig_parts.append(f"doc:empty:{_file_sig(target)}:{pat_txt or ''}")
+                    elif target.is_file() and target.suffix.lower() in _TEXT_EXTS:
+                        lcnt = len(_read_lines_cached(target))
+                        tag = "done" if idx_val >= lcnt else _file_sig(target)
+                        sig_parts.append(f"line:{lcnt}:{tag}")
                     else:
                         sig_parts.append(f"line:{_file_sig(target)}")
                 else:
@@ -546,9 +556,23 @@ class HshiBatchLoader:
         fallback_image: Optional[torch.Tensor] = None,
         fallback_text: Optional[str] = None,
     ) -> Dict[str, Any]:
+        has_fallback_img = fallback_image is not None and torch.is_tensor(fallback_image)
+        cleaned_img = _clean_user_path(image_path)
+        cleaned_txt = _clean_user_path(text_path)
+
+        if not batch_images and cleaned_img and not has_fallback_img:
+            raise ValueError(
+                f"[Hshi Batch] batch_images is OFF while image_path={cleaned_img!r} is set "
+                "and fallback_image is empty/bypassed. Enable batch_images=True or reconnect LoadImage."
+            )
+
+        idx_val = int(index)
+        if (batch_images or batch_text) and idx_val < 0:
+            raise ValueError(f"[Hshi Batch] index must be >= 0 (got {idx_val}).")
+
         out_img = (
             fallback_image
-            if (fallback_image is not None and torch.is_tensor(fallback_image))
+            if has_fallback_img
             else torch.zeros((1, 64, 64, 3), dtype=torch.float32)
         )
         out_text = (fallback_text or "").strip() if isinstance(fallback_text, str) else ""
@@ -561,51 +585,35 @@ class HshiBatchLoader:
         loaded_img_path: Optional[Path] = None
         status_parts: List[str] = []
 
-        # 1. Image Batch Channel (Fail-Fast when explicitly enabled)
+        # 1. Validate & collect Image Batch Channel
+        img_files: List[Path] = []
         if batch_images:
-            cleaned_img = _clean_user_path(image_path)
             base_img, pat_img = _split_path_and_pattern(cleaned_img)
             target, img_state = _resolve_confined_path(base_img, named_roots)
             if img_state != "ok" or target is None:
                 _raise_path_error("image_path", cleaned_img, img_state, named_roots)
 
             if target.is_file() and pat_img is None and target.suffix.lower() in _IMAGE_EXTS:
-                files = [target]
+                img_files = [target]
             elif target.is_dir():
-                files = _list_by_exts(target, _IMAGE_EXTS, sort, roots, pattern=pat_img)
-            else:
-                files = []
+                img_files = _list_by_exts(target, _IMAGE_EXTS, sort, roots, pattern=pat_img)
 
-            if not files:
+            if not img_files:
                 detail = f"pattern='{pat_img}'" if pat_img else f"extensions={sorted(_IMAGE_EXTS)}"
                 _raise_path_error("image_path", cleaned_img, "not_found", named_roots, detail=detail)
 
-            img_total = len(files)
-            img_idx = int(index) % img_total
-            loaded_img_path = files[img_idx]
-            out_img = _load_pil_tensor(loaded_img_path)
-            out_name = loaded_img_path.stem
-            out_idx = img_idx
-            out_total = img_total
-            status_parts.append(f"Img {img_idx + 1}/{img_total} · {loaded_img_path.name}")
-            print(f"[HshiKoi] Hshi Batch [Image {img_idx + 1}/{img_total}]: {loaded_img_path.name}")
-
-        # 2. Text / Prompt Batch Channel (Fail-Fast on invalid paths; graceful on missing sidecar)
+        # 2. Validate & collect Text / Prompt Batch Channel
+        txt_files: List[Path] = []
+        txt_lines: List[str] = []
+        txt_line_stem = ""
         if batch_text:
             if text_mode == "match_image_txt":
-                if loaded_img_path is None:
+                if not batch_images:
                     raise ValueError(
                         "[Hshi Batch] text_mode='match_image_txt' requires batch_images=True "
                         "so sidecar .txt files can be matched to the active batch image."
                     )
-                resolved_sidecar = _resolve_sidecar_txt(loaded_img_path, roots)
-                if resolved_sidecar is not None:
-                    out_text = resolved_sidecar.read_text(encoding="utf-8-sig", errors="replace").strip()
-                    status_parts.append("Txt: matched")
-                else:
-                    status_parts.append("Txt: no sidecar")
             elif text_mode == "one_file":
-                cleaned_txt = _clean_user_path(text_path)
                 base_txt, pat_txt = _split_path_and_pattern(cleaned_txt)
                 target, txt_state = _resolve_confined_path(base_txt, named_roots)
                 if txt_state != "ok" or target is None:
@@ -620,15 +628,74 @@ class HshiBatchLoader:
                     txt_files = [target]
                 elif target.is_dir():
                     txt_files = _list_by_exts(target, _TEXT_EXTS, sort, roots, pattern=pat_txt)
-                else:
-                    txt_files = []
 
                 if not txt_files:
                     detail = f"pattern='{pat_txt}'" if pat_txt else "only .txt files"
                     _raise_path_error("text_path", cleaned_txt, "not_found", named_roots, detail=detail)
+            else:
+                target, txt_state = _resolve_confined_path(cleaned_txt, named_roots)
+                if txt_state != "ok" or target is None:
+                    _raise_path_error("text_path", cleaned_txt, txt_state, named_roots)
+                if not target.is_file():
+                    raise ValueError(
+                        f"[Hshi Batch] text_mode='one_line' expects a .txt file, got folder '{cleaned_txt}'. "
+                        "Switch text_mode to 'one_file' or pick a .txt file."
+                    )
+                if target.suffix.lower() not in _TEXT_EXTS:
+                    raise ValueError(
+                        f"[Hshi Batch] text_path '{target.name}' blocked: only .txt files are allowed."
+                    )
 
-                txt_total = len(txt_files)
-                txt_idx = int(index) % txt_total
+                txt_lines = _read_lines_cached(target)
+                if not txt_lines:
+                    raise ValueError(
+                        f"[Hshi Batch] text_path '{target.name}' has no non-empty lines."
+                    )
+                txt_line_stem = target.stem
+
+        # 3. Auto-stop when batch completes (no silent infinite wrap-around)
+        img_total = len(img_files)
+        txt_total = (
+            len(txt_files)
+            if text_mode == "one_file"
+            else (len(txt_lines) if text_mode == "one_line" else 0)
+        )
+        active_totals = [t for t in (img_total, txt_total) if t > 0]
+        if active_totals:
+            stop_total = max(active_totals)
+            if idx_val >= stop_total:
+                if img_total > 0 and txt_total > 0:
+                    scope = f"{img_total} images / {txt_total} text entries"
+                elif img_total > 0:
+                    scope = f"{img_total} images"
+                else:
+                    scope = f"{txt_total} text entries"
+                raise ValueError(
+                    f"[Hshi Batch] Batch completed: all {scope} processed (index={idx_val}). "
+                    "Click Reset on Hshi Batch (or set index=0) to run again."
+                )
+
+        # 4. Materialize current image & text
+        if img_files:
+            img_idx = idx_val % img_total
+            loaded_img_path = img_files[img_idx]
+            out_img = _load_pil_tensor(loaded_img_path)
+            out_name = loaded_img_path.stem
+            out_idx = img_idx
+            out_total = img_total
+            status_parts.append(f"Img {img_idx + 1}/{img_total} · {loaded_img_path.name}")
+            print(f"[HshiKoi] Hshi Batch [Image {img_idx + 1}/{img_total}]: {loaded_img_path.name}")
+
+        if batch_text:
+            if text_mode == "match_image_txt":
+                resolved_sidecar = _resolve_sidecar_txt(loaded_img_path, roots) if loaded_img_path is not None else None
+                if resolved_sidecar is not None:
+                    out_text = resolved_sidecar.read_text(encoding="utf-8-sig", errors="replace").strip()
+                    status_parts.append("Txt: matched")
+                else:
+                    status_parts.append("Txt: no sidecar")
+            elif text_mode == "one_file":
+                txt_idx = idx_val % txt_total
                 doc_path = txt_files[txt_idx]
                 out_text = doc_path.read_text(encoding="utf-8-sig", errors="replace").strip()
                 if not out_name:
@@ -638,40 +705,21 @@ class HshiBatchLoader:
                 status_parts.append(f"Doc {txt_idx + 1}/{txt_total} · {doc_path.name}")
                 print(f"[HshiKoi] Hshi Batch [Doc {txt_idx + 1}/{txt_total}]: {doc_path.name}")
             else:
-                # one_line mode (supports 10,000+ lines smoothly, strictly .txt inside input/output)
-                cleaned_txt = _clean_user_path(text_path)
-                target, txt_state = _resolve_confined_path(cleaned_txt, named_roots)
-                if txt_state != "ok" or target is None:
-                    _raise_path_error("text_path", cleaned_txt, txt_state, named_roots)
-                if not target.is_file():
-                    raise ValueError(
-                        f"[Hshi Batch] text_mode='one_line' expects a .txt file, got folder '{cleaned_txt}'. "
-                        f"Switch text_mode to 'one_file' or pick a .txt file."
-                    )
-                if target.suffix.lower() not in _TEXT_EXTS:
-                    raise ValueError(
-                        f"[Hshi Batch] text_path '{target.name}' blocked: only .txt files are allowed."
-                    )
-
-                lines = _read_lines_cached(target)
-                if not lines:
-                    raise ValueError(
-                        f"[Hshi Batch] text_path '{target.name}' has no non-empty lines."
-                    )
-
-                line_total = len(lines)
-                line_idx = int(index) % line_total
-                out_text = lines[line_idx]
+                line_idx = idx_val % txt_total
+                out_text = txt_lines[line_idx]
                 if not out_name:
-                    out_name = f"{target.stem}_{line_idx + 1:04d}"
+                    out_name = f"{txt_line_stem}_{line_idx + 1:04d}"
                     out_idx = line_idx
-                    out_total = line_total
+                    out_total = txt_total
                 preview = out_text[:34] + ("..." if len(out_text) > 34 else "")
-                status_parts.append(f"Line {line_idx + 1}/{line_total} · {preview}")
-                print(f"[HshiKoi] Hshi Batch [Line {line_idx + 1}/{line_total}]: {out_text[:60]}")
+                status_parts.append(f"Line {line_idx + 1}/{txt_total} · {preview}")
+                print(f"[HshiKoi] Hshi Batch [Line {line_idx + 1}/{txt_total}]: {out_text[:60]}")
 
         if not status_parts:
-            status_parts.append("Passthrough (Single Image / Manual Prompt)")
+            if cleaned_img or cleaned_txt:
+                status_parts.append("Batch OFF (using fallback)")
+            else:
+                status_parts.append("Passthrough (Single Image / Manual Prompt)")
 
         return {
             "ui": {"batch_status": [" | ".join(status_parts)]},

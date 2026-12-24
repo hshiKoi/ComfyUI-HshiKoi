@@ -138,11 +138,16 @@ function mountDualPromptUI(node) {
   const mainCount = document.createElement("span");
   mainCount.className = "hk-count";
 
+  const baseToggleBtn = document.createElement("button");
+  baseToggleBtn.type = "button";
+  baseToggleBtn.className = "hk-mini-pill";
+  baseToggleBtn.title = "Toggle Base Prompt pane";
+
   const negToggleBtn = document.createElement("button");
   negToggleBtn.type = "button";
   negToggleBtn.className = "hk-mini-pill";
   negToggleBtn.title = "Toggle Negative Prompt pane";
-  mainRight.append(mainCount, negToggleBtn);
+  mainRight.append(mainCount, baseToggleBtn, negToggleBtn);
   mainHead.append(mainTitle, mainRight);
 
   const sceneArea = document.createElement("textarea");
@@ -184,6 +189,16 @@ function mountDualPromptUI(node) {
   };
 
   const applyLayout = () => {
+    const showBase = Boolean(cfg.use_base);
+    const hasBaseText = (baseArea.value || "").trim().length > 0;
+    topPane.style.display = showBase ? "flex" : "none";
+    divider1.style.display = showBase ? "flex" : "none";
+    baseToggleBtn.textContent = showBase ? "Base ✓" : "+ Base";
+    baseToggleBtn.title = !showBase && hasBaseText
+      ? "Show & enable Base prompt (contains text)"
+      : "Toggle Base prompt pane";
+    baseToggleBtn.classList.toggle("is-active", showBase);
+
     const showNeg = Boolean(cfg.show_negative);
     const hasNegText = (negArea.value || "").trim().length > 0;
     divider2.style.display = showNeg ? "flex" : "none";
@@ -195,7 +210,7 @@ function mountDualPromptUI(node) {
     negToggleBtn.classList.toggle("is-active", showNeg);
 
     const minMain = 0.22;
-    if (showNeg) {
+    if (showBase && showNeg) {
       const clampedBase = Math.max(0.14, Math.min(1 - minMain - 0.14, baseRatio));
       const clampedNeg = Math.max(0.14, Math.min(1 - minMain - clampedBase, negRatio));
       const basePct = Math.round(clampedBase * 1000) / 10;
@@ -203,15 +218,22 @@ function mountDualPromptUI(node) {
       topPane.style.flex = `0 0 calc(${basePct}% - 3.5px)`;
       mainPane.style.flex = "1 1 0";
       negPane.style.flex = `0 0 calc(${negPct}% - 3.5px)`;
-    } else {
+    } else if (showBase) {
       const clampedBase = Math.max(0.14, Math.min(0.84, baseRatio));
       const basePct = Math.round(clampedBase * 1000) / 10;
       topPane.style.flex = `0 0 calc(${basePct}% - 3.5px)`;
       mainPane.style.flex = "1 1 0";
+    } else if (showNeg) {
+      const clampedNeg = Math.max(0.14, Math.min(1 - minMain, negRatio));
+      const negPct = Math.round(clampedNeg * 1000) / 10;
+      mainPane.style.flex = "1 1 0";
+      negPane.style.flex = `0 0 calc(${negPct}% - 3.5px)`;
+    } else {
+      mainPane.style.flex = "1 1 0";
     }
 
-    baseToggle.className = `hk-switch ${cfg.use_base ? "is-on" : ""}`;
-    topPane.classList.toggle("is-muted", !cfg.use_base);
+    baseToggle.className = `hk-switch ${showBase ? "is-on" : ""}`;
+    topPane.classList.toggle("is-muted", !showBase);
   };
 
   const updateCounts = () => {
@@ -246,12 +268,14 @@ function mountDualPromptUI(node) {
     updateCounts();
   };
 
-  baseToggle.addEventListener("click", (ev) => {
+  const toggleBase = (ev) => {
     ev.stopPropagation();
     cfg.use_base = !cfg.use_base;
     commitConfig();
     applyLayout();
-  });
+  };
+  baseToggle.addEventListener("click", toggleBase);
+  baseToggleBtn.addEventListener("click", toggleBase);
 
   negToggleBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -345,7 +369,7 @@ function mountDualPromptUI(node) {
     ev.stopPropagation();
     const rect = root.getBoundingClientRect();
     if (rect.height <= 60) return;
-    const maxNeg = Math.max(0.2, 1 - 0.22 - baseRatio);
+    const maxNeg = cfg.use_base ? Math.max(0.2, 1 - 0.22 - baseRatio) : 0.78;
     negRatio = Math.max(0.14, Math.min(maxNeg, (rect.bottom - ev.clientY) / rect.height));
     applyLayout();
   });
@@ -419,6 +443,10 @@ app.registerExtension({
 
       options.push(
         null,
+        {
+          content: `${cfg.use_base ? "✓ " : ""}Show Base Prompt`,
+          callback: () => this._hkPromptMutate?.((c) => { c.use_base = !c.use_base; }),
+        },
         {
           content: `${cfg.show_negative ? "✓ " : ""}Show Negative Prompt`,
           callback: () => this._hkPromptMutate?.((c) => { c.show_negative = !c.show_negative; }),

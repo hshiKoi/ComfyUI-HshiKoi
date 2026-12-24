@@ -151,5 +151,13 @@ def register_routes() -> bool:
     async def hshikoi_civitai_batch_cancel(request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "status": BATCH_MANAGER.cancel()})
 
+    @routes.get("/hshikoi/batch_sources")
+    async def hshikoi_batch_sources(request: web.Request) -> web.Response:
+        from ..hshi_studio.hs_batch import list_batch_sources
+
+        loop = asyncio.get_running_loop()
+        payload = await loop.run_in_executor(None, list_batch_sources)
+        return web.json_response({"ok": True, **payload})
+
     _ROUTES_REGISTERED = True
     return True

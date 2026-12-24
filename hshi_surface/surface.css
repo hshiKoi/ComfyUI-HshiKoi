@@ -1745,3 +1745,198 @@
   background: var(--hk-input);
   margin-left: 8px;
 }
+/* ---------- V2.2.1 Additions: Hshi Batch Source Picker ---------- */
+
+.hk-batch-footer .hk-btn {
+  flex: 0 0 auto;
+  padding: 0 8px;
+}
+
+.hk-batch-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10020;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(2px);
+}
+
+.hk-batch-modal {
+  width: min(560px, 92vw);
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--hk-radius);
+  border: 1px solid var(--hk-border-strong);
+  background: var(--hk-surface);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+}
+
+.hk-batch-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hk-batch-modal-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hk-fg);
+}
+
+.hk-batch-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hk-batch-roots {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--hk-radius-sm);
+  border: 1px solid var(--hk-border);
+  background: var(--hk-input);
+  font-size: 11px;
+  color: var(--hk-muted);
+}
+
+.hk-batch-root-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.hk-batch-root-line strong {
+  color: var(--hk-fg);
+  text-transform: uppercase;
+  font-size: 10px;
+  flex: 0 0 auto;
+}
+
+.hk-batch-root-line code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  color: var(--hk-muted);
+  word-break: break-all;
+  user-select: text;
+}
+
+.hk-batch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hk-batch-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hk-batch-search {
+  flex: 1 1 160px;
+  min-width: 140px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--hk-radius-sm);
+  border: 1px solid var(--hk-border);
+  background: var(--hk-input);
+  color: var(--hk-fg);
+  font-size: 11px;
+  outline: none;
+}
+
+.hk-batch-search:focus {
+  border-color: var(--hk-accent);
+}
+
+.hk-batch-list {
+  flex: 1 1 auto;
+  min-height: 150px;
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--hk-radius-sm);
+  border: 1px solid var(--hk-border);
+  background: var(--hk-subtle);
+}
+
+.hk-batch-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--hk-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--hk-fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hk-batch-item:hover {
+  background: var(--hk-hover);
+  border-color: var(--hk-border-strong);
+}
+
+.hk-batch-root-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  border: 1px solid var(--hk-border);
+  color: var(--hk-muted);
+  background: var(--hk-input);
+}
+
+.hk-batch-root-tag.is-input {
+  color: var(--hk-fg);
+  background: var(--hk-accent-soft);
+  border-color: color-mix(in srgb, var(--hk-accent) 40%, transparent);
+}
+
+.hk-batch-item-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+}
+
+.hk-batch-item-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--hk-muted);
+}
+
+.hk-batch-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--hk-muted);
+}
+
+.hk-batch-hint {
+  font-size: 11px;
+  color: var(--hk-muted);
+  line-height: 1.4;
+}

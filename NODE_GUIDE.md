@@ -125,10 +125,10 @@ Dual-channel batch engine for image folders and massive `.txt` prompt lists (10,
 | Control / Socket | Meaning (EN) | 中文说明与实用技巧 |
 | :--- | :--- | :--- |
 | `batch_images` | `false`: passes `fallback_image` (`LoadImage`) straight through. `true`: iterates images in `image_path`. | 关 = 直通单图（不用拔线）；开 = 批量读取文件夹图片。 |
-| `image_path` | Relative or full folder/image path strictly inside ComfyUI `input/` or `output/` (Windows `"Copy as path"` quotes are stripped automatically). | 位于 ComfyUI `input/` 或 `output/` 内的图片目录/文件路径（支持相对路径与完整路径，自动去除 Windows 复制路径的双引号）。 |
+| `image_path` | Path inside ComfyUI `input/` or `output/` (`input/set`, `output/run`, optional wildcard like `input/set/*.png`, or click **`Pick`** on the node). Invalid paths fail fast with allowed root hints. | 位于 ComfyUI `input/` 或 `output/` 内的图片目录/路径（支持 `input/` 前缀、末尾通配符如 `input/set/*.png`，也可直接点节点底部 **`Pick`** 弹窗速选；越界或空目录会立即报错提示合法路径，不白跑显卡）。 |
 | `batch_text` | `false`: passes `fallback_text` through. `true`: loads prompts according to `text_mode`. | 文本批量总开关。 |
 | `text_mode` | `one_line` (1 line per run from a `.txt` file — supports 10,000+ lines), `one_file` (1 whole `.txt` document per run from a folder), `match_image_txt` (sidecar `.txt` matching current batch image). | `one_line` 一行一条提示词（彻底取代 AutoHotkey）；`one_file` 每次读整篇文档；`match_image_txt` 读当前图片同名标签。 |
-| `text_path` | Relative or full path to a `.txt` file (`one_line`) or a folder of `.txt` files (`one_file`) strictly inside ComfyUI `input/` or `output/`. | 位于 ComfyUI `input/` 或 `output/` 内的 `.txt` 文件或文本目录路径（强制校验 `.txt` 后缀）。 |
+| `text_path` | Path to a `.txt` file (`one_line`) or `.txt` folder (`one_file`, supports `*.txt` wildcard) strictly inside ComfyUI `input/` or `output/` — or click **`Pick`** to select directly. | 位于 ComfyUI `input/` 或 `output/` 内的 `.txt` 文件或文本目录路径（支持点底部 **`Pick`** 速选，强制校验 `.txt` 后缀）。 |
 | `index` | Current 0-based cursor; set `control_after_generate` to `increment` and queue `N` runs in ComfyUI. | 起始序号，生成后控制选 `increment`，在 ComfyUI 运行数填 200 即可自动跑完 200 张/200 行；底部 `Reset` 一键归零。 |
 | `sort` | `name_asc` (natural numeric sort: `2.png` before `10.png`), `name_desc`, `mtime_desc`. | 默认自然数字排序，不乱序。 |
 

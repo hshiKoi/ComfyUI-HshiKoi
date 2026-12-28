@@ -1688,11 +1688,16 @@ function openEntryEditorModal(entry, meta, onUpdateEntry, onMetaSaved) {
 
 function hideConfigWidget(widget) {
   if (!widget) return;
+  widget.hidden = true;
+  widget.options = { ...(widget.options || {}), hidden: true };
   widget.serialize = true;
   widget.computeSize = () => [0, -4];
   widget.draw = () => {};
   if (widget.inputEl) {
     widget.inputEl.style.display = "none";
+  }
+  if (widget.element) {
+    widget.element.style.display = "none";
   }
 }
 

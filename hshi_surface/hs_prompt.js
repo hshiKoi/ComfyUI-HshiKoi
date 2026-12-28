@@ -36,6 +36,7 @@ function saveRatio(key, ratio) {
 function hideNativeWidget(widget) {
   if (!widget) return;
   widget.hidden = true;
+  widget.options = { ...(widget.options || {}), hidden: true };
   widget.serialize = true;
   widget.computeSize = () => [0, -4];
   widget.draw = () => {};

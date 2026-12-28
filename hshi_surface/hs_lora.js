@@ -1688,16 +1688,25 @@ function openEntryEditorModal(entry, meta, onUpdateEntry, onMetaSaved) {
 
 function hideConfigWidget(widget) {
   if (!widget) return;
+  if (!widget._hkOrigType) widget._hkOrigType = widget.type;
+  widget.type = "hidden";
   widget.hidden = true;
-  widget.options = { ...(widget.options || {}), hidden: true };
   widget.serialize = true;
+  if (!widget.options) widget.options = {};
+  widget.options.hidden = true;
+  widget.options.canvasOnly = true;
+  widget.options.hideInPanel = true;
+  widget.options.serialize = true;
   widget.computeSize = () => [0, -4];
+  widget.computeLayoutSize = () => ({ minHeight: 0, maxHeight: 0, minWidth: 0 });
   widget.draw = () => {};
   if (widget.inputEl) {
     widget.inputEl.style.display = "none";
+    widget.inputEl.hidden = true;
   }
   if (widget.element) {
     widget.element.style.display = "none";
+    widget.element.hidden = true;
   }
 }
 

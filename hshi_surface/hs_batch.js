@@ -26,6 +26,69 @@ function getNodeWidget(node, name) {
   return node.widgets?.find((item) => item.name === name) || null;
 }
 
+let _cachedRoots = null;
+let _rootsPromise = null;
+
+function normalizePathForCheck(p) {
+  let s = String(p ?? "").trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  s = s.replace(/\\/g, "/");
+  while (s.length > 1 && s.endsWith("/") && !/^[a-zA-Z]:\/$/.test(s)) {
+    s = s.slice(0, -1);
+  }
+  return s;
+}
+
+function isPathOutsideRoots(rawPath) {
+  const norm = normalizePathForCheck(rawPath);
+  if (!norm) return false;
+  if (norm.split("/").includes("..")) return true;
+  const isAbs = /^[a-zA-Z]:/.test(norm) || norm.startsWith("/");
+  if (!isAbs) return false;
+  if (!Array.isArray(_cachedRoots) || !_cachedRoots.length) return false;
+  const isWin = /^[a-zA-Z]:/.test(norm);
+  const target = isWin ? norm.toLowerCase() : norm;
+  for (const rootRaw of _cachedRoots) {
+    const rNorm = normalizePathForCheck(rootRaw);
+    if (!rNorm) continue;
+    const rootCmp = isWin ? rNorm.toLowerCase() : rNorm;
+    const prefix = rootCmp.endsWith("/") ? rootCmp : `${rootCmp}/`;
+    if (target === rootCmp || target.startsWith(prefix)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hasActiveOutsidePath(node) {
+  const bImg = Boolean(getNodeWidget(node, "batch_images")?.value);
+  const pImg = String(getNodeWidget(node, "image_path")?.value ?? "").trim();
+  const bTxt = Boolean(getNodeWidget(node, "batch_text")?.value);
+  const mTxt = String(getNodeWidget(node, "text_mode")?.value ?? "one_line");
+  const pTxt = String(getNodeWidget(node, "text_path")?.value ?? "").trim();
+  if (bImg && isPathOutsideRoots(pImg)) return true;
+  if (bTxt && mTxt !== "match_image_txt" && isPathOutsideRoots(pTxt)) return true;
+  return false;
+}
+
+function ensureAllowedRoots(onLoaded) {
+  if (_cachedRoots !== null) return;
+  if (!_rootsPromise) {
+    _rootsPromise = fetchBatchSources()
+      .catch(() => null)
+      .finally(() => {
+        _rootsPromise = null;
+      });
+  }
+  if (typeof onLoaded === "function") {
+    _rootsPromise.then(() => {
+      if (_cachedRoots !== null) onLoaded();
+    });
+  }
+}
+
 function syncBatchBar(node, customText = null, isWarn = false) {
   const bar = node._hkBatchBar;
   if (!bar) return;
@@ -49,8 +112,14 @@ function syncBatchBar(node, customText = null, isWarn = false) {
   if (bImg && !pImg) {
     msg = "⚠ Empty image_path · will stop on run";
     warn = true;
+  } else if (bImg && isPathOutsideRoots(pImg)) {
+    msg = "⚠ image_path outside input/output · move into input/ or click Pick";
+    warn = true;
   } else if (bTxt && mTxt !== "match_image_txt" && !pTxt) {
     msg = "⚠ Empty text_path · will stop on run";
+    warn = true;
+  } else if (bTxt && mTxt !== "match_image_txt" && isPathOutsideRoots(pTxt)) {
+    msg = "⚠ text_path outside input/output · move into input/ or click Pick";
     warn = true;
   } else if (!bImg && pImg) {
     msg = "⚠ Img batch OFF · using fallback";
@@ -77,7 +146,13 @@ async function fetchBatchSources() {
   if (!resp.ok) {
     throw new Error(`HTTP ${resp.status}`);
   }
-  return await resp.json();
+  const data = await resp.json();
+  if (Array.isArray(data?.roots)) {
+    _cachedRoots = data.roots
+      .map((r) => String(r?.path ?? "").trim())
+      .filter(Boolean);
+  }
+  return data;
 }
 
 function openSourcePickerModal(node, statusBar) {
@@ -334,7 +409,11 @@ app.registerExtension({
       resetBtn.title = "Reset index to 0";
       resetBtn.addEventListener("click", () => {
         if (setNodeWidget(this, "index", 0)) {
-          syncBatchBar(this, "Index reset to 0", false);
+          if (hasActiveOutsidePath(this)) {
+            syncBatchBar(this);
+          } else {
+            syncBatchBar(this, "Index reset to 0", false);
+          }
           this.setDirtyCanvas(true, true);
         }
       });
@@ -393,7 +472,14 @@ app.registerExtension({
           } finally {
             this._hkBatchInternal = false;
           }
-          syncBatchBar(this, "Img batch ON · index reset to 0", false);
+          if (isPathOutsideRoots(cur)) {
+            syncBatchBar(this);
+          } else {
+            syncBatchBar(this, "Img batch ON · index reset to 0", false);
+            ensureAllowedRoots(() => {
+              if (isPathOutsideRoots(cur)) syncBatchBar(this);
+            });
+          }
           this.setDirtyCanvas(true, true);
         } else {
           syncBatchBar(this);
@@ -415,7 +501,14 @@ app.registerExtension({
           } finally {
             this._hkBatchInternal = false;
           }
-          syncBatchBar(this, "Txt batch ON · index reset to 0", false);
+          if (isPathOutsideRoots(cur)) {
+            syncBatchBar(this);
+          } else {
+            syncBatchBar(this, "Txt batch ON · index reset to 0", false);
+            ensureAllowedRoots(() => {
+              if (isPathOutsideRoots(cur)) syncBatchBar(this);
+            });
+          }
           this.setDirtyCanvas(true, true);
         } else {
           syncBatchBar(this);
@@ -429,6 +522,7 @@ app.registerExtension({
       }
 
       syncBatchBar(this);
+      ensureAllowedRoots(() => syncBatchBar(this));
       return res;
     };
 
@@ -441,6 +535,7 @@ app.registerExtension({
         this._hkBatchInternal = false;
         this._hkBatchSyncBaseline?.();
         this._hkBatchSyncStatus?.();
+        ensureAllowedRoots(() => this._hkBatchSyncStatus?.());
       }
     };
 

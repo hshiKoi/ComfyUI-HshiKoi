@@ -8,7 +8,7 @@
 Clean native UI · Zero `pip` bloat · 12 focused nodes that replace heavy multi-pack stacks.
 
 <p>
-  <a href="https://github.com/hshiKoi/ComfyUI-HshiKoi/releases"><img src="https://img.shields.io/badge/Version-v2.2.0-3B82F6?style=flat-square" alt="Version v2.2.0" /></a>
+  <a href="https://github.com/hshiKoi/ComfyUI-HshiKoi/releases"><img src="https://img.shields.io/badge/Version-v2.2.1-3B82F6?style=flat-square" alt="Version v2.2.1" /></a>
   <a href="https://registry.comfy.org/publishers/hshikoi/nodes/comfyui-hshikoi"><img src="https://img.shields.io/badge/ComfyUI_Registry-Published-10B981?style=flat-square" alt="ComfyUI Registry" /></a>
   <img src="https://img.shields.io/badge/Dependencies-Zero_pip-181717?style=flat-square" alt="Zero Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-6366F1?style=flat-square" alt="GPL-3.0" /></a>
@@ -29,7 +29,22 @@ Clean native UI · Zero `pip` bloat · 12 focused nodes that replace heavy multi
 
 ---
 
-## What's New in v2.2.0
+## What's New in v2.2.1
+
+- **Hshi Batch — Built-in Source Picker & Full Fail-Fast Protection**:
+  - Added an in-node **`Pick`** source browser for ComfyUI `input/` and `output/` folders and `.txt` files, plus `input/` / `output/` prefixes and wildcard filtering (`*.png`, `*.txt`).
+  - Replaced silent wrap-around looping with **auto-stop on completion** (`index >= total` stops immediately with a reset hint so large queue counts never waste GPU runs), blocked silent black-image output when `batch_images` is OFF with a bypassed `LoadImage`, and added automatic switch-on + `index` reset on path entry.
+  - Added real-time footer bar syncing with amber pre-run warnings for disabled batches, empty paths, and paths outside ComfyUI `input/` / `output/`.
+- **Hshi Prompt — Native Typography & Symmetrical Collapsible Panes**:
+  - Aligned prompt textarea font family (`--font-mono`), size (`--comfy-textarea-font-size`), weight, and line height with ComfyUI's native text inputs for razor-sharp rendering and live ComfyUI font-size setting sync.
+  - Upgraded the **Base** pane to collapse completely (0px height while preserving text) just like **Negative**, complete with a **`+ Base` / `Base ✓`** pill toggle and right-click menu entry.
+- **Hshi Finish & Hshi Save — Cross-Background Color Lock & Zero-Overhead Passthrough**:
+  - Added luma-locked `oklab_chroma` mode in `Hshi Finish` to maintain skin/chroma fidelity across drastic background changes without shifting brightness.
+  - Added 0ms no-op tensor passthrough when finishing settings are neutral, and refined `Hshi Save` defaults for smoother daily output.
+- **Bundled Workflow Polish**:
+  - Added dedicated sampler preview headroom (`>=360px`) and a clean left setup column across bundled workflows.
+
+### Previous Highlights (v2.2.0)
 
 - **New Node — Hshi Qwen Edit (`HshiQwenEdit`)**: Native, zero-dependency multi-reference Qwen Image Edit encoder (up to 3 reference images with strict `Picture 1/2/3` indexing), 16px-aligned VAE resize with tiled OOM fallback, configurable VL vision sizing (`0` = passthrough), built-in auto zero-out negative conditioning, and direct `latent` + `ref_image` outputs.
 - **Refined Workflow Ergonomics**: Rebuilt canvas layouts with consistent breathing room across all bundled workflows and aligned `Hshi Compare` (`A` = Reference/Base, `B` = Final) for right-to-left reveal.
@@ -107,7 +122,7 @@ If **ComfyUI-HshiKoi** streamlines your workflow, consider starring the reposito
 
 ## 简体中文简介
 
-**ComfyUI-HshiKoi** 是一套极简、零外部依赖的 ComfyUI 全能通用节点套件，仅需 ComfyUI 原生环境安装重启即用。共包含 12 个高实用节点（右键 `HshiKoi` 菜单），v2.2.0 新增原生多图参考 **Hshi Qwen Edit** 编码器、优化示例工作流排版与对比体验，并完成全仓路径安全边界加固（`Hshi Batch` 限定读写 ComfyUI `input/` 与 `output/` 目录）与 `Hshi Prompt` 负向框切页状态修复。完整双语参数说明请参阅 [NODE_GUIDE.md](./NODE_GUIDE.md)，开箱即用的示例工作流位于 `Hshi_Workflows/` 目录。
+**ComfyUI-HshiKoi** 是一套极简、零外部依赖的 ComfyUI 全能通用节点套件，仅需 ComfyUI 原生环境安装重启即用。共包含 12 个高实用节点（右键 `HshiKoi` 菜单），v2.2.1 全面升级 **Hshi Batch**（内置 `Pick` 选源弹窗、跑完自动刹停、防黑图止损与外部路径前置预警）、优化 **Hshi Prompt**（字体锐度 100% 对齐官方输入框、支持 `Base` 框无损对称折叠），并为 **Hshi Finish** 新增跨背景锁亮度色彩模式与零开销直通。完整双语参数说明请参阅 [NODE_GUIDE.md](./NODE_GUIDE.md)，开箱即用的示例工作流位于 `Hshi_Workflows/` 目录。
 
 ---
 

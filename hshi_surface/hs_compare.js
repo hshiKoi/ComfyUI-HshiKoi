@@ -2,13 +2,22 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
+const CSS_ID = "hshikoi-lumen-style";
 const NODE_CLASS = "HshiImageCompare";
-const MAX_CACHE_EDGE = 1440;
 const BG_CACHE_MAX = 64;
 
 const _bgCache = new Map(); // `${wfSig}::${nodeId}` -> { a, b, ver }
 let _bgVerSeq = 0;
 let _bgHookInstalled = false;
+
+function ensureStylesheet() {
+  if (document.getElementById(CSS_ID)) return;
+  const link = document.createElement("link");
+  link.id = CSS_ID;
+  link.rel = "stylesheet";
+  link.href = new URL("./surface.css", import.meta.url).href;
+  document.head.appendChild(link);
+}
 
 function computeGraphSig(graph) {
   const nodes = graph?._nodes;
@@ -40,6 +49,29 @@ function isSameImgInfo(x, y) {
   );
 }
 
+function computeFitRect(boxW, boxH, imgW, imgH) {
+  if (boxW <= 1 || boxH <= 1 || imgW <= 0 || imgH <= 0) return null;
+  const scale = Math.min(boxW / imgW, boxH / imgH);
+  const w = imgW * scale;
+  const h = imgH * scale;
+  return {
+    x: (boxW - w) * 0.5,
+    y: (boxH - h) * 0.5,
+    w,
+    h,
+  };
+}
+
+function findNodeInGraph(graph, nodeId) {
+  if (!graph || !nodeId) return null;
+  const numId = Number(nodeId);
+  if (!Number.isNaN(numId)) {
+    const byNum = graph.getNodeById?.(numId);
+    if (byNum) return byNum;
+  }
+  return graph.getNodeById?.(nodeId) || null;
+}
+
 function storeBgResult(wfSig, nodeId, aInfo, bInfo) {
   if (!nodeId || (!aInfo && !bInfo)) return 0;
   const key = `${wfSig || ""}::${nodeId}`;
@@ -53,12 +85,11 @@ function storeBgResult(wfSig, nodeId, aInfo, bInfo) {
     if (oldest !== undefined) _bgCache.delete(oldest);
   }
 
-  // If the matching workflow tab is currently active, apply immediately
   const activeGraph = app.graph;
   if (activeGraph) {
     const activeSig = computeGraphSig(activeGraph);
     if (!wfSig || activeSig === wfSig) {
-      const target = activeGraph.getNodeById?.(Number(nodeId));
+      const target = findNodeInGraph(activeGraph, nodeId);
       if (target && target.type === NODE_CLASS) {
         target._hkCompareApplyStored?.(aInfo, bInfo, ver);
       }
@@ -89,7 +120,7 @@ function installBgExecutionHook() {
 
       let wfSig = typeof meta?.wf_sig === "string" ? meta.wf_sig : "";
       if (!wfSig) {
-        const curNode = app.graph?.getNodeById?.(Number(nodeId));
+        const curNode = findNodeInGraph(app.graph, nodeId);
         if (curNode && curNode.type === NODE_CLASS) {
           wfSig = computeGraphSig(curNode.graph);
         }
@@ -111,43 +142,49 @@ function buildViewUrl(info) {
   return api.apiURL(`/view?${params.toString()}`);
 }
 
-function buildFastBitmapCanvas(img) {
-  const nw = img.naturalWidth || 0;
-  const nh = img.naturalHeight || 0;
-  if (nw <= 0 || nh <= 0) return img;
-  const longest = Math.max(nw, nh);
-  if (longest <= MAX_CACHE_EDGE) return img;
-  const scale = MAX_CACHE_EDGE / longest;
-  const cw = Math.max(1, Math.round(nw * scale));
-  const ch = Math.max(1, Math.round(nh * scale));
-  const off = document.createElement("canvas");
-  off.width = cw;
-  off.height = ch;
-  const ctx = off.getContext("2d");
-  if (!ctx) return img;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, 0, 0, cw, ch);
-  return off;
-}
-
 function createImageSlot(info, onReady) {
   const url = buildViewUrl(info);
   if (!url) return null;
-  const img = new Image();
-  const slot = { info, url, img, surface: null, w: 0, h: 0, loaded: false };
-  img.onload = () => {
-    slot.w = img.naturalWidth || 0;
-    slot.h = img.naturalHeight || 0;
-    slot.surface = buildFastBitmapCanvas(img);
-    slot.loaded = true;
+  const probe = new Image();
+  const slot = { info, url, probe, w: 0, h: 0, loaded: false, failed: false };
+  probe.onload = () => {
+    slot.w = probe.naturalWidth || 0;
+    slot.h = probe.naturalHeight || 0;
+    slot.loaded = slot.w > 0 && slot.h > 0;
+    slot.failed = !slot.loaded;
     onReady();
   };
-  img.src = url;
+  probe.onerror = () => {
+    slot.loaded = false;
+    slot.failed = true;
+    onReady();
+  };
+  probe.src = url;
   return slot;
 }
 
+function disposeSlot(slot) {
+  if (!slot?.probe) return;
+  slot.probe.onload = null;
+  slot.probe.onerror = null;
+  slot.probe = null;
+}
+
+function syncImgEl(el, slot) {
+  if (!slot || !slot.loaded || !slot.url) {
+    el.classList.remove("is-visible");
+    return false;
+  }
+  if (el.dataset.hkUrl !== slot.url) {
+    el.dataset.hkUrl = slot.url;
+    el.src = slot.url;
+  }
+  el.classList.add("is-visible");
+  return true;
+}
+
 function setupCompareNode(node) {
+  ensureStylesheet();
   node.properties = node.properties || {};
 
   const state = {
@@ -161,18 +198,54 @@ function setupCompareNode(node) {
     downX: 0,
     slotA: null,
     slotB: null,
-    lastRect: null,
     rafId: 0,
     appliedBgVer: 0,
   };
 
-  const scheduleRedraw = () => {
-    if (state.rafId) return;
-    state.rafId = window.requestAnimationFrame(() => {
-      state.rafId = 0;
-      node.setDirtyCanvas(true, false);
-    });
-  };
+  // DOM structure (100% compatible with both Classic LiteGraph and Nodes 2.0 Vue nodes)
+  const stage = document.createElement("div");
+  stage.className = "hk-root hk-compare-stage";
+
+  const frame = document.createElement("div");
+  frame.className = "hk-compare-frame";
+
+  const imgB = document.createElement("img");
+  imgB.className = "hk-compare-img hk-compare-img-b";
+  imgB.alt = "";
+  imgB.draggable = false;
+
+  const imgA = document.createElement("img");
+  imgA.className = "hk-compare-img hk-compare-img-a";
+  imgA.alt = "";
+  imgA.draggable = false;
+
+  const dividerLine = document.createElement("div");
+  dividerLine.className = "hk-compare-line";
+
+  frame.append(imgB, imgA, dividerLine);
+
+  const splitWrap = document.createElement("div");
+  splitWrap.className = "hk-compare-split";
+
+  const paneLeft = document.createElement("div");
+  paneLeft.className = "hk-compare-split-pane";
+  const splitImgA = document.createElement("img");
+  splitImgA.alt = "";
+  splitImgA.draggable = false;
+  paneLeft.appendChild(splitImgA);
+
+  const splitSep = document.createElement("div");
+  splitSep.className = "hk-compare-split-sep";
+
+  const paneRight = document.createElement("div");
+  paneRight.className = "hk-compare-split-pane";
+  const splitImgB = document.createElement("img");
+  splitImgB.alt = "";
+  splitImgB.draggable = false;
+  paneRight.appendChild(splitImgB);
+
+  splitWrap.append(paneLeft, splitSep, paneRight);
+  stage.append(frame, splitWrap);
 
   const getActiveSlots = () => {
     const a = state.swapped ? state.slotB : state.slotA;
@@ -180,16 +253,119 @@ function setupCompareNode(node) {
     return [a, b];
   };
 
+  const applySlideVisual = () => {
+    const rightPct = Math.max(0, Math.min(100, (1 - state.ratio) * 100));
+    const leftPct = Math.max(0, Math.min(100, state.ratio * 100));
+    imgA.style.clipPath = `inset(0 ${rightPct.toFixed(3)}% 0 0)`;
+    dividerLine.style.left = `${leftPct.toFixed(3)}%`;
+    dividerLine.classList.toggle("is-locked", state.locked);
+  };
+
+  const render = () => {
+    const [slotA, slotB] = getActiveSlots();
+    const readyA = slotA?.loaded ? slotA : null;
+    const readyB = slotB?.loaded ? slotB : null;
+    const hasBoth = Boolean(readyA && readyB);
+
+    if (!readyA && !readyB) {
+      frame.style.display = "none";
+      splitWrap.classList.remove("is-visible");
+      imgA.classList.remove("is-visible");
+      imgB.classList.remove("is-visible");
+      dividerLine.classList.remove("is-visible");
+      return;
+    }
+
+    if (state.mode === "split" && hasBoth) {
+      frame.style.display = "none";
+      splitWrap.classList.add("is-visible");
+      syncImgEl(splitImgA, readyA);
+      syncImgEl(splitImgB, readyB);
+      return;
+    }
+
+    splitWrap.classList.remove("is-visible");
+
+    const boxW = stage.clientWidth;
+    const boxH = stage.clientHeight;
+    const primary = readyA || readyB;
+    const rect = computeFitRect(boxW, boxH, primary.w, primary.h);
+    if (!rect) {
+      frame.style.display = "none";
+      return;
+    }
+
+    frame.style.display = "block";
+    frame.style.left = `${rect.x}px`;
+    frame.style.top = `${rect.y}px`;
+    frame.style.width = `${rect.w}px`;
+    frame.style.height = `${rect.h}px`;
+    frame.classList.toggle("is-slide", hasBoth && state.mode === "slide");
+    frame.classList.toggle("is-hold", hasBoth && state.mode === "hold");
+
+    if (!hasBoth) {
+      syncImgEl(imgB, primary);
+      imgA.classList.remove("is-visible");
+      imgA.style.clipPath = "";
+      dividerLine.classList.remove("is-visible");
+      return;
+    }
+
+    if (state.mode === "hold") {
+      syncImgEl(imgB, state.holding ? readyB : readyA);
+      imgA.classList.remove("is-visible");
+      imgA.style.clipPath = "";
+      dividerLine.classList.remove("is-visible");
+      return;
+    }
+
+    // Slide mode: bottom = B (right), top = A (left, clipped)
+    syncImgEl(imgB, readyB);
+    syncImgEl(imgA, readyA);
+    dividerLine.classList.add("is-visible");
+    applySlideVisual();
+  };
+
+  const scheduleRender = () => {
+    if (state.rafId) return;
+    state.rafId = window.requestAnimationFrame(() => {
+      state.rafId = 0;
+      render();
+    });
+  };
+
+  const updateRatioFromClientX = (clientX) => {
+    const rect = frame.getBoundingClientRect();
+    if (!rect || rect.width <= 1) return false;
+    const next = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    if (Math.abs(next - state.ratio) > 0.0003) {
+      state.ratio = next;
+      if (!state.rafId) {
+        state.rafId = window.requestAnimationFrame(() => {
+          state.rafId = 0;
+          applySlideVisual();
+        });
+      }
+    }
+    return true;
+  };
+
   const loadFromStored = (aInfo, bInfo) => {
     const sameA = isSameImgInfo(aInfo, state.slotA?.info) && (!aInfo || Boolean(state.slotA));
     const sameB = isSameImgInfo(bInfo, state.slotB?.info) && (!bInfo || Boolean(state.slotB));
     if (sameA && sameB) {
-      scheduleRedraw();
+      scheduleRender();
       return;
     }
-    state.slotA = aInfo ? createImageSlot(aInfo, scheduleRedraw) : null;
-    state.slotB = bInfo ? createImageSlot(bInfo, scheduleRedraw) : null;
-    scheduleRedraw();
+    if (!sameA) {
+      disposeSlot(state.slotA);
+      state.slotA = aInfo ? createImageSlot(aInfo, scheduleRender) : null;
+    }
+    if (!sameB) {
+      disposeSlot(state.slotB);
+      state.slotB = bInfo ? createImageSlot(bInfo, scheduleRender) : null;
+    }
+    scheduleRender();
   };
 
   const applyStoredPair = (aInfo, bInfo, bgVer = 0) => {
@@ -213,7 +389,6 @@ function setupCompareNode(node) {
       }
     }
 
-    // Secondary fallback: ComfyUI's own nodeOutputs store (verified by wf_sig when available)
     const out = app.nodeOutputs?.[node.id] ?? app.nodeOutputs?.[nId];
     if (out && (Array.isArray(out.a_images) || Array.isArray(out.b_images))) {
       const outSig = out.meta?.[0]?.wf_sig || "";
@@ -233,48 +408,102 @@ function setupCompareNode(node) {
     return false;
   };
 
-  const getContentBounds = () => {
-    const pad = 6;
-    const slotCount = Math.max(node.inputs?.length || 0, node.outputs?.length || 0);
-    const topY = Math.max(46, slotCount * 20 + 10);
-    const availW = Math.max(10, (node.size?.[0] || 360) - pad * 2);
-    const availH = Math.max(10, (node.size?.[1] || 360) - topY - pad);
-    return { x: pad, y: topY, w: availW, h: availH };
-  };
+  // Pointer interactions on the fitted image frame (zoom-invariant via getBoundingClientRect)
+  frame.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const [slotA, slotB] = getActiveSlots();
+    if (!slotA?.loaded || !slotB?.loaded) return;
 
-  const computeFitRect = (box, slot) => {
-    if (!slot || slot.w <= 0 || slot.h <= 0) return null;
-    const scale = Math.min(box.w / slot.w, box.h / slot.h);
-    const dw = slot.w * scale;
-    const dh = slot.h * scale;
-    const dx = box.x + (box.w - dw) * 0.5;
-    const dy = box.y + (box.h - dh) * 0.5;
-    return { x: dx, y: dy, w: dw, h: dh };
-  };
-
-  const pointInRect = (pos, rect) => {
-    if (!pos || !rect) return false;
-    return (
-      pos[0] >= rect.x &&
-      pos[0] <= rect.x + rect.w &&
-      pos[1] >= rect.y &&
-      pos[1] <= rect.y + rect.h
-    );
-  };
-
-  const updateRatioFromPos = (pos) => {
-    const rect = state.lastRect;
-    if (!pos || !rect || rect.w <= 1) return false;
-    const next = Math.max(0, Math.min(1, (pos[0] - rect.x) / rect.w));
-    if (Math.abs(next - state.ratio) > 0.0003) {
-      state.ratio = next;
-      scheduleRedraw();
+    if (state.mode === "hold") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.holding = true;
+      frame.setPointerCapture?.(ev.pointerId);
+      render();
+      return;
     }
-    return true;
+    if (state.mode === "slide") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.dragging = true;
+      state.dragMoved = false;
+      state.downX = ev.clientX;
+      frame.setPointerCapture?.(ev.pointerId);
+      updateRatioFromClientX(ev.clientX);
+    }
+  });
+
+  frame.addEventListener("pointermove", (ev) => {
+    if (state.mode !== "slide") return;
+    const [slotA, slotB] = getActiveSlots();
+    if (!slotA?.loaded || !slotB?.loaded) return;
+
+    if (state.dragging) {
+      ev.stopPropagation();
+      if (Math.abs(ev.clientX - state.downX) > 4) {
+        state.dragMoved = true;
+      }
+      updateRatioFromClientX(ev.clientX);
+      return;
+    }
+    if (!state.locked) {
+      updateRatioFromClientX(ev.clientX);
+    }
+  });
+
+  const finishPointer = (ev) => {
+    if (state.dragging) {
+      ev.stopPropagation();
+      state.dragging = false;
+      try {
+        frame.releasePointerCapture?.(ev.pointerId);
+      } catch {
+        // Ignore if not captured
+      }
+      if (!state.dragMoved && state.mode === "slide") {
+        state.locked = !state.locked;
+        applySlideVisual();
+      }
+    }
+    if (state.holding) {
+      ev.stopPropagation();
+      state.holding = false;
+      try {
+        frame.releasePointerCapture?.(ev.pointerId);
+      } catch {
+        // Ignore if not captured
+      }
+      render();
+    }
   };
+
+  frame.addEventListener("pointerup", finishPointer);
+  frame.addEventListener("pointercancel", finishPointer);
+  stage.addEventListener("pointerenter", () => syncFromBgCache());
+
+  const domWidget = node.addDOMWidget("hshikoi_compare_view", "custom", stage, {
+    serialize: false,
+    hideOnZoom: false,
+    getMinHeight: () => 220,
+    onDraw: () => {
+      const availW = Math.max(180, (node.size?.[0] || 400) - 20);
+      if (domWidget.width && domWidget.width > availW + 2) domWidget.width = availW;
+      stage.style.maxWidth = `${availW}px`;
+    },
+  });
+  domWidget.serialize = false;
+
+  const ro = new ResizeObserver((entries) => {
+    const cr = entries?.[0]?.contentRect;
+    if (cr && cr.width > 2 && cr.height > 2) {
+      syncFromBgCache();
+      scheduleRender();
+    }
+  });
+  ro.observe(stage);
 
   node._hkCompareState = state;
-  node._hkCompareRedraw = scheduleRedraw;
+  node._hkCompareRedraw = scheduleRender;
   node._hkCompareApplyStored = applyStoredPair;
   node._hkCompareSyncBg = syncFromBgCache;
 
@@ -306,172 +535,22 @@ function setupCompareNode(node) {
     if (saved && (saved.a || saved.b)) {
       loadFromStored(saved.a || null, saved.b || null);
     }
-    // Defer sync to next tick so graph.configure() has finished populating all nodes for wf_sig
     window.setTimeout(() => {
       if (node.graph) syncFromBgCache();
     }, 0);
   };
 
-  const origDrawFg = node.onDrawForeground;
-  node.onDrawForeground = function (ctx) {
-    origDrawFg?.apply(this, arguments);
-    if (this.flags?.collapsed) return;
-
-    syncFromBgCache();
-
-    const [slotA, slotB] = getActiveSlots();
-    const readyA = slotA?.loaded && slotA.surface ? slotA : null;
-    const readyB = slotB?.loaded && slotB.surface ? slotB : null;
-
-    if (!readyA && !readyB) {
-      state.lastRect = null;
-      return;
-    }
-
-    const box = getContentBounds();
-    const hasBoth = Boolean(readyA && readyB);
-
-    if (state.mode === "split" && hasBoth) {
-      const gap = 3;
-      const halfW = Math.max(4, (box.w - gap) * 0.5);
-      const rectLeft = computeFitRect({ x: box.x, y: box.y, w: halfW, h: box.h }, readyA);
-      const rectRight = computeFitRect({ x: box.x + halfW + gap, y: box.y, w: halfW, h: box.h }, readyB);
-      state.lastRect = box;
-
-      ctx.save();
-      if (rectLeft) ctx.drawImage(readyA.surface, rectLeft.x, rectLeft.y, rectLeft.w, rectLeft.h);
-      if (rectRight) ctx.drawImage(readyB.surface, rectRight.x, rectRight.y, rectRight.w, rectRight.h);
-
-      const midX = Math.round(box.x + halfW + gap * 0.5) + 0.5;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(midX, box.y);
-      ctx.lineTo(midX, box.y + box.h);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    const primary = readyA || readyB;
-    const rect = computeFitRect(box, primary);
-    state.lastRect = rect;
-    if (!rect) return;
-
-    ctx.save();
-    if (!hasBoth) {
-      ctx.drawImage(primary.surface, rect.x, rect.y, rect.w, rect.h);
-      ctx.restore();
-      return;
-    }
-
-    if (state.mode === "hold") {
-      const active = state.holding ? readyB : readyA;
-      ctx.drawImage(active.surface, rect.x, rect.y, rect.w, rect.h);
-      ctx.restore();
-      return;
-    }
-
-    // Butter-smooth slide: sub-pixel clip + cached offscreen surfaces
-    ctx.drawImage(readyB.surface, rect.x, rect.y, rect.w, rect.h);
-
-    const splitX = rect.x + rect.w * state.ratio;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect.x, rect.y, Math.max(0, splitX - rect.x), rect.h);
-    ctx.clip();
-    ctx.drawImage(readyA.surface, rect.x, rect.y, rect.w, rect.h);
-    ctx.restore();
-
-    ctx.beginPath();
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.36)";
-    ctx.lineWidth = 2;
-    ctx.moveTo(splitX, rect.y);
-    ctx.lineTo(splitX, rect.y + rect.h);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.strokeStyle = state.locked ? "rgba(96, 165, 250, 0.96)" : "rgba(255, 255, 255, 0.92)";
-    ctx.lineWidth = 1;
-    ctx.moveTo(splitX, rect.y);
-    ctx.lineTo(splitX, rect.y + rect.h);
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  const origMouseMove = node.onMouseMove;
-  node.onMouseMove = function (e, pos) {
-    origMouseMove?.apply(this, arguments);
-    if (state.mode !== "slide") return;
-    const [slotA, slotB] = getActiveSlots();
-    if (!slotA?.loaded || !slotB?.loaded) return;
-
-    if (state.dragging) {
-      if (Math.abs((pos?.[0] ?? 0) - state.downX) > 4) {
-        state.dragMoved = true;
-      }
-      updateRatioFromPos(pos);
-      return;
-    }
-    if (!state.locked && pointInRect(pos, state.lastRect)) {
-      updateRatioFromPos(pos);
-    }
-  };
-
-  const origMouseDown = node.onMouseDown;
-  node.onMouseDown = function (e, pos) {
-    if (e?.button === 0 && pointInRect(pos, state.lastRect)) {
-      const [slotA, slotB] = getActiveSlots();
-      if (slotA?.loaded && slotB?.loaded) {
-        if (state.mode === "hold") {
-          state.holding = true;
-          scheduleRedraw();
-          return true;
-        }
-        if (state.mode === "slide") {
-          state.dragging = true;
-          state.dragMoved = false;
-          state.downX = pos?.[0] ?? 0;
-          updateRatioFromPos(pos);
-          return true;
-        }
-      }
-    }
-    return origMouseDown?.apply(this, arguments);
-  };
-
-  const origMouseUp = node.onMouseUp;
-  node.onMouseUp = function () {
-    if (state.dragging) {
-      state.dragging = false;
-      if (!state.dragMoved && state.mode === "slide") {
-        state.locked = !state.locked;
-        scheduleRedraw();
-      }
-    }
-    if (state.holding) {
-      state.holding = false;
-      scheduleRedraw();
-    }
-    return origMouseUp?.apply(this, arguments);
-  };
-
-  const origMouseLeave = node.onMouseLeave;
-  node.onMouseLeave = function () {
-    state.dragging = false;
-    if (state.holding) {
-      state.holding = false;
-      scheduleRedraw();
-    }
-    return origMouseLeave?.apply(this, arguments);
-  };
-
   const origRemoved = node.onRemoved;
   node.onRemoved = function () {
+    ro.disconnect();
     if (state.rafId) {
       window.cancelAnimationFrame(state.rafId);
       state.rafId = 0;
     }
+    disposeSlot(state.slotA);
+    disposeSlot(state.slotB);
+    state.slotA = null;
+    state.slotB = null;
     return origRemoved?.apply(this, arguments);
   };
 

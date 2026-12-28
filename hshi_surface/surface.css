@@ -42,6 +42,7 @@
 
 .hk-deck,
 .hk-prompt-split,
+.hk-compare-stage,
 .hk-vram-wrap,
 .hk-seed-bar {
   width: 100%;
@@ -51,7 +52,8 @@
 }
 
 .hk-deck,
-.hk-prompt-split {
+.hk-prompt-split,
+.hk-compare-stage {
   height: 100%;
   max-height: 100%;
   min-height: 0;
@@ -1946,4 +1948,117 @@
   color: #fbbf24;
   background: rgba(251, 191, 36, 0.14);
   border-color: rgba(251, 191, 36, 0.42);
+}
+/* ---------- Hshi Compare DOM Viewport (Classic + Nodes 2.0) ---------- */
+
+.hk-compare-stage {
+  position: relative;
+  display: block;
+  border-radius: var(--hk-radius);
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.hk-compare-frame {
+  position: absolute;
+  overflow: hidden;
+  display: none;
+}
+
+.hk-compare-frame.is-slide {
+  cursor: ew-resize;
+}
+
+.hk-compare-frame.is-hold {
+  cursor: pointer;
+}
+
+.hk-compare-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  display: none;
+}
+
+.hk-compare-img.is-visible {
+  display: block;
+}
+
+.hk-compare-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  display: none;
+}
+
+.hk-compare-line::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0.5px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.hk-compare-line.is-locked::after {
+  background: rgba(96, 165, 250, 0.96);
+}
+
+.hk-compare-line.is-visible {
+  display: block;
+}
+
+.hk-compare-split {
+  position: absolute;
+  inset: 0;
+  display: none;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  gap: 1px;
+  align-items: stretch;
+}
+
+.hk-compare-split.is-visible {
+  display: grid;
+}
+
+.hk-compare-split-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.hk-compare-split-pane img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  display: none;
+}
+
+.hk-compare-split-pane img.is-visible {
+  display: block;
+}
+
+.hk-compare-split-sep {
+  background: rgba(255, 255, 255, 0.22);
 }

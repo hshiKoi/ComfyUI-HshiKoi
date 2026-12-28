@@ -195,8 +195,8 @@ function mountDualPromptUI(node) {
     divider1.style.display = showBase ? "flex" : "none";
     baseToggleBtn.textContent = showBase ? "Base ✓" : "+ Base";
     baseToggleBtn.title = !showBase && hasBaseText
-      ? "Show & enable Base prompt (contains text)"
-      : "Toggle Base prompt pane";
+      ? "Show & enable Base prompt (contains muted text)"
+      : "Toggle & mute Base prompt";
     baseToggleBtn.classList.toggle("is-active", showBase);
 
     const showNeg = Boolean(cfg.show_negative);
@@ -205,8 +205,8 @@ function mountDualPromptUI(node) {
     negPane.style.display = showNeg ? "flex" : "none";
     negToggleBtn.textContent = showNeg ? "Neg ✓" : "+ Neg";
     negToggleBtn.title = !showNeg && hasNegText
-      ? "Show Negative Prompt pane (contains text)"
-      : "Toggle Negative Prompt pane";
+      ? "Show & enable Negative prompt (contains muted text)"
+      : "Toggle & mute Negative prompt";
     negToggleBtn.classList.toggle("is-active", showNeg);
 
     const minMain = 0.22;

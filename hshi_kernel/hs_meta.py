@@ -1022,9 +1022,28 @@ def _scan_active_upstream(active_nodes: List[Tuple[int, str, Dict[str, Any]]]) -
 
         # 6) Prompt fallback (only if static text is directly present)
         if ctype == "HshiPromptComposer":
-            bp = str(inputs.get("base_prompt", "") or "").strip() if not _is_link(inputs.get("base_prompt")) else ""
+            use_base = True
+            show_neg = False
+            raw_cc = inputs.get("composer_config")
+            if isinstance(raw_cc, str) and raw_cc.strip():
+                try:
+                    cc = json.loads(raw_cc)
+                    if isinstance(cc, dict):
+                        use_base = bool(cc.get("use_base", True))
+                        show_neg = bool(cc.get("show_negative", False))
+                except Exception:
+                    pass
+            bp = (
+                str(inputs.get("base_prompt", "") or "").strip()
+                if use_base and not _is_link(inputs.get("base_prompt"))
+                else ""
+            )
             sp = str(inputs.get("scene_prompt", "") or "").strip() if not _is_link(inputs.get("scene_prompt")) else ""
-            np_txt = str(inputs.get("negative_prompt", "") or "").strip() if not _is_link(inputs.get("negative_prompt")) else ""
+            np_txt = (
+                str(inputs.get("negative_prompt", "") or "").strip()
+                if show_neg and not _is_link(inputs.get("negative_prompt"))
+                else ""
+            )
             joined = ", ".join(p for p in (bp, sp) if p)
             if joined and not info["positive"]:
                 info["positive"] = joined

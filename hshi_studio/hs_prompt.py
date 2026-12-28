@@ -218,7 +218,8 @@ class HshiPromptComposer:
 
         final_prompt = _join_prompt_parts(ordered, sep_mode, clean)
 
-        neg_parts = [p for p in (negative_prompt, negative_input) if isinstance(p, str) and p.strip()]
+        neg_local = negative_prompt.strip() if cfg["show_negative"] and negative_prompt else ""
+        neg_parts = [p for p in (neg_local, negative_input) if isinstance(p, str) and p.strip()]
         final_negative = _join_prompt_parts(neg_parts, "comma_space", clean)
 
         if clip is not None:

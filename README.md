@@ -29,20 +29,46 @@ Clean native UI · Zero `pip` bloat · 12 focused nodes that replace heavy multi
 
 ---
 
+<p align="center">
+  <img src="images/01_workflow_overview.png" alt="ComfyUI-HshiKoi Starter Showcase Workflow Overview" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="images/03_lora_gallery.png" alt="Hshi LoRA Visual Cover Gallery" width="100%" />
+      <br /><sub><b>Hshi LoRA</b> — Visual Cover Gallery &amp; Trigger Chips</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="images/04_img2img_batch.png" alt="Hshi Batch and Img2Img Suite" width="100%" />
+      <br /><sub><b>Img2Img &amp; Hshi Batch</b> — Folder / Prompt Loader &amp; Finish</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="images/02_txt2img_suite.png" alt="HshiKoi Txt2Img Node Suite" width="100%" />
+      <br /><sub><b>Txt2Img Suite</b> — Hshi LoRA, Prompt, Canvas, Scale, VRAM, Finish, Compare &amp; Save (Classic &amp; Nodes 2.0)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## What's New in v2.2.1
 
+- **Full Nodes 2.0 & Classic Canvas Compatibility**:
+  - Migrated **`Hshi Compare`** to a native GPU-composited DOM viewport (`addDOMWidget`) with zoom-invariant pointer interactions, delivering crisp A/B sliding (`Slide` / `Hold` / `Split` / `Swap`) across both Classic LiteGraph and ComfyUI Nodes 2.0.
+  - Hardened hidden native widgets across **`Hshi Prompt`**, **`Hshi LoRA`**, and **`Hshi Groups`** (legacy hidden type + in-place `canvasOnly` / `hideInPanel` flags) to eliminate leaked raw inputs on both ComfyUI Desktop v0.26.2+ and the latest Nodes 2.0 frontend.
+- **Hshi Prompt — Native Typography, Symmetrical Folding & Collapsed Negative Muting**:
+  - Aligned prompt textarea font family (`--font-mono`), size (`--comfy-textarea-font-size`), weight, and line height with ComfyUI's native text inputs for razor-sharp rendering and live font-size sync.
+  - Upgraded the **Base** pane to collapse symmetrically (`0px` while preserving text) alongside **Negative**, and ensured folding **Negative** (`+ Neg`) automatically mutes local negative text during execution and metadata export (zeroing conditioning cleanly while keeping external `negative_input` wires functional).
 - **Hshi Batch — Built-in Source Picker & Full Fail-Fast Protection**:
   - Added an in-node **`Pick`** source browser for ComfyUI `input/` and `output/` folders and `.txt` files, plus `input/` / `output/` prefixes and wildcard filtering (`*.png`, `*.txt`).
-  - Replaced silent wrap-around looping with **auto-stop on completion** (`index >= total` stops immediately with a reset hint so large queue counts never waste GPU runs), blocked silent black-image output when `batch_images` is OFF with a bypassed `LoadImage`, and added automatic switch-on + `index` reset on path entry.
-  - Added real-time footer bar syncing with amber pre-run warnings for disabled batches, empty paths, and paths outside ComfyUI `input/` / `output/`.
-- **Hshi Prompt — Native Typography & Symmetrical Collapsible Panes**:
-  - Aligned prompt textarea font family (`--font-mono`), size (`--comfy-textarea-font-size`), weight, and line height with ComfyUI's native text inputs for razor-sharp rendering and live ComfyUI font-size setting sync.
-  - Upgraded the **Base** pane to collapse completely (0px height while preserving text) just like **Negative**, complete with a **`+ Base` / `Base ✓`** pill toggle and right-click menu entry.
+  - Replaced silent wrap-around looping with **auto-stop on completion** (`index >= total` stops immediately with a reset hint), blocked silent black-image output when `batch_images` is OFF with a bypassed `LoadImage`, and added live amber pre-run warnings.
 - **Hshi Finish & Hshi Save — Cross-Background Color Lock & Zero-Overhead Passthrough**:
-  - Added luma-locked `oklab_chroma` mode in `Hshi Finish` to maintain skin/chroma fidelity across drastic background changes without shifting brightness.
-  - Added 0ms no-op tensor passthrough when finishing settings are neutral, and refined `Hshi Save` defaults for smoother daily output.
+  - Added luma-locked `oklab_chroma` mode in `Hshi Finish` to maintain skin/chroma fidelity across drastic background changes without shifting brightness, plus 0ms no-op tensor passthrough when neutral.
 - **Bundled Workflow Polish**:
-  - Added dedicated sampler preview headroom (`>=360px`) and a clean left setup column across bundled workflows.
+  - Rebuilt all bundled workflows with dual-mode collision-free spacing (Classic & Nodes 2.0), compact rectangular layouts, built-in Node Quick Tips, and clean English example prompts.
 
 ### Previous Highlights (v2.2.0)
 
@@ -76,12 +102,13 @@ Clean native UI · Zero `pip` bloat · 12 focused nodes that replace heavy multi
 | **Hshi Canvas** | `HshiCanvasSize` | All-in-one aspect ratio / megapixel / `from_image` scaler and multi-architecture empty latent builder (`standard 8x`, `16ch 8x`, `flux2 16x`). |
 | **Hshi Scale** | `HshiLatentUpscale` | Alignment-safe 4D/5D latent (`8x/16x`, DiT patch-2 safe, FP32 `bislerp`, 4D/5D `noise_mask`) and pixel upscaler with optional one-step VAE encoding & tiled OOM fallback. |
 | **Hshi Finish** | `HshiFinishGrade` | Pure-PyTorch chunked GPU/CPU post-processing with OOM fallback: edge-preserving guided denoise, chroma-neutral Y-channel clarity & sharpen, original detail re-blend, and skin-safe bounded `OKLab` / `OKLab Chroma` / `MKL` color lock. |
-| **Hshi Compare** | `HshiImageCompare` | Pure LiteGraph canvas A/B comparer (zero HTML frame, cached 60/120Hz blitting, persistent across workflow tab switches). Hover 1px hairline slide, click to lock, right-click for Hold / Split / Swap. |
+| **Hshi Compare** | `HshiImageCompare` | Native DOM viewport A/B comparer (`addDOMWidget`, full Classic & Nodes 2.0 support, persistent across workflow tab switches). Zoom-invariant 1px hairline slide, click to lock, right-click for Hold / Split / Swap. |
 | **Hshi Save** | `HshiSaveMedia` | Native-clean image saver with `%date:yyyy-MM-dd%` formula paths, `PNG` / `WEBP` / `WEBP_LOSSLESS` / `JPEG` output, Civitai AutoV2 metadata, and 3-tier privacy (`workflow` / `prompt_only` / `none`). |
 | **Hshi Groups** | `HshiGroupSwitch` | Capsule group controller supporting Mute / Bypass, exclusive Single-Select mode, include/exclude filters (`!Controls`), master toggle, and one-click canvas focus. |
 | **Hshi Seed** | `HshiSeed` | Compact seed bar with one-click Random (`-1`), New Fixed, and Last-Seed lock plus drag-image seed recall without breaking native caching. |
 | **Hshi Batch** | `HshiBatchLoader` | Dual-channel batch engine (confined to ComfyUI `input/` & `output/`) for natural-sorted image folders and massive `.txt` prompt lists (10,000+ lines, `one_line` / `one_file` / `match_image_txt`) with seamless single-image passthrough. |
 | **Hshi VRAM** | `HshiVRAMGuard` | Threshold-aware VRAM guard (`auto_threshold`, `cache_only`, `unload_models`, `deep_clean`) with GC-first cache trimming that avoids unnecessary model reloads. |
+| **Hshi Qwen Edit** | `HshiQwenEdit` | Zero-dependency multi-reference Qwen Image Edit encoder (up to 3 refs with strict `Picture 1/2/3` indexing), 16px-aligned VAE resize with tiled OOM fallback, configurable VL vision sizing, and auto zero-out negative conditioning. |
 
 > For detailed parameter documentation (EN / 中文), see **[NODE_GUIDE.md](./NODE_GUIDE.md)**.
 

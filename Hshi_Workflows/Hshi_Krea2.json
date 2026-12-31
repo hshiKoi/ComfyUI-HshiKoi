@@ -8,12 +8,12 @@
       "id": 21,
       "type": "MarkdownNote",
       "pos": [
-        -850,
-        0
+        -456,
+        272
       ],
       "size": [
-        390,
-        420
+        404,
+        376
       ],
       "flags": {},
       "order": 0,
@@ -26,7 +26,7 @@
         "cnr_id": "comfy-core"
       },
       "widgets_values": [
-        "## Setup · ComfyUI-HshiKoi\n\n**Seeing red missing nodes?** This workflow uses **only ComfyUI Core + ComfyUI-HshiKoi** (zero external pip dependencies).\n\n### Install (Pick One)\n1. **ComfyUI Registry / Manager *(Recommended)***: Search **`HshiKoi`** → Install **`ComfyUI-HshiKoi`** → Restart ComfyUI.\n2. **Comfy CLI**: `comfy node install comfyui-hshikoi`\n3. **Manual Git**: Clone into `ComfyUI/custom_nodes/`:\n   `git clone https://github.com/hshiKoi/ComfyUI-HshiKoi.git`\n\n### Links & Feedback\n- **GitHub (Star & Updates)**: [github.com/hshiKoi/ComfyUI-HshiKoi](https://github.com/hshiKoi/ComfyUI-HshiKoi)\n- **Issues / Bug Reports**: [Open a GitHub Issue](https://github.com/hshiKoi/ComfyUI-HshiKoi/issues)\n\n*Once set up, feel free to select and delete this left info column.*"
+        "## Setup · ComfyUI-HshiKoi\n\n**Seeing red missing nodes?** This workflow uses **only ComfyUI Core + ComfyUI-HshiKoi** (zero external pip dependencies).\n\n### Install (Pick One)\n1. **ComfyUI Registry / Manager *(Recommended)***: Search **`HshiKoi`** → Install **`ComfyUI-HshiKoi`** → Restart ComfyUI.\n2. **Comfy CLI**: `comfy node install comfyui-hshikoi`\n3. **Manual Git**: Clone into `ComfyUI/custom_nodes/`:\n   `git clone https://github.com/hshiKoi/ComfyUI-HshiKoi.git`\n\n### Links & Feedback\n- **GitHub (Star & Updates)**: [github.com/hshiKoi/ComfyUI-HshiKoi](https://github.com/hshiKoi/ComfyUI-HshiKoi)\n- **Issues / Bug Reports**: [Open a GitHub Issue](https://github.com/hshiKoi/ComfyUI-HshiKoi/issues)\n\n*Once set up, feel free to select and delete the guide notes.*"
       ],
       "color": "#2b3b47",
       "bgcolor": "#1e272e"
@@ -35,12 +35,12 @@
       "id": 1,
       "type": "HshiGroupSwitch",
       "pos": [
-        -350,
+        -432,
         0
       ],
       "size": [
-        340,
-        230
+        356,
+        184
       ],
       "flags": {},
       "order": 0,
@@ -68,12 +68,12 @@
       "id": 2,
       "type": "MarkdownNote",
       "pos": [
-        -850,
-        480
+        -456,
+        704
       ],
       "size": [
-        390,
-        580
+        404,
+        512
       ],
       "flags": {},
       "order": 1,
@@ -85,9 +85,9 @@
         "cnr_id": "comfy-core"
       },
       "widgets_values": [
-        "## HshiKoi · Krea 2\n\n- **Base**: Clean composition lock via `Hshi Canvas` + `Hshi Seed`.\n- **Hires**: Alignment-safe `bislerp` latent upscale (`Hshi Scale`) + partial-step refinement.\n- **Finish**: Same-scene `OKLab` color lock, guided denoise, Y-channel sharpen, and original texture re-blend.\n- **Compare**: Smooth 1px hairline hover/drag compare (click to lock; right-click for Hold / Split / Swap).\n\n---\n### HshiKoi · Studio & Community\n\n| Platform | Profile |\n| :--- | :--- |\n| **GitHub** | [github.com/hshiKoi](https://github.com/hshiKoi) |\n| **Hugging Face** | [huggingface.co/hshiKoi](https://huggingface.co/hshiKoi) |\n| **Civitai** | [civitai.red/user/HshiKoi](https://civitai.red/user/HshiKoi) |\n| **ModelScope** | [modelscope.cn/profile/hshiKoi](https://www.modelscope.cn/profile/hshiKoi) |\n\n**Support Open-Source Releases**\n- **Patreon** — [patreon.com/cw/hshiKoi](https://www.patreon.com/cw/hshiKoi)\n- **Ko-fi** — [ko-fi.com/hshikoi](https://ko-fi.com/hshikoi)\n\n*ComfyUI-HshiKoi · GPL-3.0 · © 2026 HshiKoi*"
+        "## HshiKoi · Krea 2\n\n- **Base → Hires**: `Hshi Canvas` + `Hshi Scale` (`bislerp`) + same-scene `Hshi Finish` (`oklab`).\n- **Hshi Prompt**: Fold **`+ Neg`** for auto zeroed conditioning on flow-matching models.\n- **Hshi Compare**: Hover/drag hairline slider, click to lock, right-click for `Hold` / `Split` / `Swap`.\n\n---\n### HshiKoi · Studio & Community\n\n| Platform | Profile |\n| :--- | :--- |\n| **GitHub** | [github.com/hshiKoi](https://github.com/hshiKoi) |\n| **Hugging Face** | [huggingface.co/hshiKoi](https://huggingface.co/hshiKoi) |\n| **Civitai** | [civitai.red/user/HshiKoi](https://civitai.red/user/HshiKoi) |\n| **ModelScope** | [modelscope.cn/profile/hshiKoi](https://www.modelscope.cn/profile/hshiKoi) |\n\n**Support Open-Source Releases**\n- **Patreon** — [patreon.com/cw/hshiKoi](https://www.patreon.com/cw/hshiKoi) · **Ko-fi** — [ko-fi.com/hshikoi](https://ko-fi.com/hshikoi)\n\n*ComfyUI-HshiKoi · GPL-3.0 · © 2026 HshiKoi*"
       ],
-      "title": "Guide & Community",
+      "title": "Guide & Node Tips",
       "color": "#2b3b47",
       "bgcolor": "#1e272e"
     },
@@ -95,7 +95,7 @@
       "id": 3,
       "type": "UNETLoader",
       "pos": [
-        92,
+        28,
         0
       ],
       "size": [
@@ -128,8 +128,8 @@
       "id": 4,
       "type": "CLIPLoader",
       "pos": [
-        92,
-        150
+        28,
+        146
       ],
       "size": [
         400,
@@ -162,8 +162,8 @@
       "id": 5,
       "type": "VAELoader",
       "pos": [
-        92,
-        324
+        28,
+        316
       ],
       "size": [
         400,
@@ -195,12 +195,12 @@
       "id": 6,
       "type": "HshiLoRALoader",
       "pos": [
-        92,
-        454
+        28,
+        442
       ],
       "size": [
         400,
-        726
+        738
       ],
       "flags": {},
       "order": 5,
@@ -259,11 +259,11 @@
       "id": 7,
       "type": "HshiPromptComposer",
       "pos": [
-        528,
+        460,
         0
       ],
       "size": [
-        430,
+        440,
         1180
       ],
       "flags": {},
@@ -330,8 +330,8 @@
         "Node name for S&R": "HshiPromptComposer"
       },
       "widgets_values": [
-        "A hyper-realistic, high-fidelity 3D CG render stylized to resemble modern Chinese animation, ray-traced global illumination, Octane Render, 8k resolution textures, shallow depth of field.",
-        "A blonde young woman standing in a glasshouse at night, pale porcelain skin with subtle subsurface scattering, twin high ponytails tied with black ribbons, pale blue satin dress with white openwork lace layers, warm lantern rim light contrasting with cool blue night light through diamond glass panes.",
+        "High-fidelity 3D CG studio render stylized like modern theatrical animation, ray-traced global illumination, Octane Render, crisp 8K micro-textures, natural shallow depth of field.",
+        "A young craftsperson in a cream embroidered wool cape standing inside a quiet twilight lantern workshop, warm amber paper lanterns contrasting with cool indigo evening light through timber lattice windows, delicate porcelain skin, intricate woven fabric and polished brass details, calm expression, cinematic medium portrait.",
         "",
         "{\"use_base\": true, \"use_triggers\": true, \"trigger_position\": \"after_base\", \"separator\": \"newline\", \"clean_punctuation\": true, \"show_negative\": false}"
       ],
@@ -341,12 +341,12 @@
       "id": 8,
       "type": "HshiCanvasSize",
       "pos": [
-        994,
+        932,
         0
       ],
       "size": [
-        300,
-        206
+        308,
+        210
       ],
       "flags": {},
       "order": 7,
@@ -399,12 +399,12 @@
       "id": 9,
       "type": "HshiSeed",
       "pos": [
-        994,
+        932,
         266
       ],
       "size": [
-        300,
-        114
+        308,
+        118
       ],
       "flags": {},
       "order": 8,
@@ -431,12 +431,12 @@
       "id": 10,
       "type": "KSamplerAdvanced",
       "pos": [
-        994,
+        932,
         440
       ],
       "size": [
-        300,
-        396
+        308,
+        404
       ],
       "flags": {},
       "order": 9,
@@ -503,11 +503,11 @@
       "id": 11,
       "type": "VAEDecode",
       "pos": [
-        1330,
+        1272,
         0
       ],
       "size": [
-        420,
+        444,
         70
       ],
       "flags": {},
@@ -547,12 +547,12 @@
       "id": 12,
       "type": "HshiSaveMedia",
       "pos": [
-        1330,
-        130
+        1272,
+        126
       ],
       "size": [
-        420,
-        1050
+        444,
+        1054
       ],
       "flags": {},
       "order": 11,
@@ -599,12 +599,12 @@
       "id": 13,
       "type": "HshiLatentUpscale",
       "pos": [
-        1858,
+        1824,
         0
       ],
       "size": [
-        300,
-        186
+        308,
+        190
       ],
       "flags": {},
       "order": 12,
@@ -668,12 +668,12 @@
       "id": 14,
       "type": "HshiSeed",
       "pos": [
-        1858,
+        1824,
         246
       ],
       "size": [
-        300,
-        114
+        308,
+        118
       ],
       "flags": {},
       "order": 13,
@@ -700,12 +700,12 @@
       "id": 15,
       "type": "KSamplerAdvanced",
       "pos": [
-        1858,
+        1824,
         420
       ],
       "size": [
-        300,
-        416
+        308,
+        424
       ],
       "flags": {},
       "order": 14,
@@ -771,11 +771,11 @@
       "id": 16,
       "type": "VAEDecode",
       "pos": [
-        2194,
+        2164,
         0
       ],
       "size": [
-        300,
+        308,
         70
       ],
       "flags": {},
@@ -813,12 +813,12 @@
       "id": 17,
       "type": "HshiVRAMGuard",
       "pos": [
-        2194,
-        130
+        2164,
+        126
       ],
       "size": [
-        300,
-        156
+        308,
+        160
       ],
       "flags": {},
       "order": 16,
@@ -857,12 +857,12 @@
       "id": 18,
       "type": "HshiFinishGrade",
       "pos": [
-        2194,
-        346
+        2164,
+        342
       ],
       "size": [
-        300,
-        250
+        308,
+        256
       ],
       "flags": {},
       "order": 17,
@@ -907,11 +907,11 @@
       "id": 19,
       "type": "HshiImageCompare",
       "pos": [
-        2530,
+        2504,
         0
       ],
       "size": [
-        500,
+        504,
         1180
       ],
       "flags": {},
@@ -948,11 +948,11 @@
       "id": 20,
       "type": "HshiSaveMedia",
       "pos": [
-        3066,
+        3040,
         0
       ],
       "size": [
-        460,
+        472,
         1180
       ],
       "flags": {},
@@ -1228,10 +1228,10 @@
       "id": 1,
       "title": "Controls",
       "bounding": [
-        -378,
+        -456,
         -68,
-        396,
-        330
+        404,
+        280
       ],
       "color": "#3f5159",
       "flags": {}
@@ -1240,9 +1240,9 @@
       "id": 2,
       "title": "Krea 2 Base",
       "bounding": [
-        64,
+        0,
         -68,
-        1714,
+        1744,
         1284
       ],
       "color": "#3f789e",
@@ -1252,9 +1252,9 @@
       "id": 3,
       "title": "Krea 2 Hires",
       "bounding": [
-        1830,
+        1796,
         -68,
-        1724,
+        1744,
         1284
       ],
       "color": "#4b285b",

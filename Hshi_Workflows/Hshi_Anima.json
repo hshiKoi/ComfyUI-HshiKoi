@@ -569,7 +569,7 @@
         0,
         "fixed",
         25,
-        1,
+        5,
         "er_sde",
         "simple",
         1
@@ -578,7 +578,7 @@
         "seed": 0,
         "control_after_generate": "fixed",
         "steps": 25,
-        "cfg": 1,
+        "cfg": 5,
         "sampler_name": "er_sde",
         "scheduler": "simple",
         "denoise": 1
@@ -860,7 +860,7 @@
         0,
         "fixed",
         6,
-        1,
+        4,
         "er_sde",
         "simple",
         0.25
@@ -869,7 +869,7 @@
         "seed": 0,
         "control_after_generate": "fixed",
         "steps": 6,
-        "cfg": 1,
+        "cfg": 4,
         "sampler_name": "er_sde",
         "scheduler": "simple",
         "denoise": 0.25
